@@ -17,6 +17,7 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
 - **Gece ve gündüz modu.**
 - **Kendi kendine yaşar.** Boşta dururken göz kırpar, etrafına bakar, yürür, el sallar, dans eder, şarkı söyler, düşünür (`?`) ve parıldar. Fareyi gözleriyle takip eder.
+- **Numaraları var.** Bilgisayarını çıkarıp kod yazar, halter kaldırır, pipetle meyve suyu içer, kulaklıkla müzik dinler, kahve içer, pizza yer. Bunları kendi kafasına göre yapar. Menüdeki **Numaralar** listesinden istediğini sen de yaptırabilirsin. Kendi kendine yapmasını istemezsen aynı menüden kapatabilirsin.
 - **Başını okşa.** Fareyi başının üstünde gezdirince yanakları pembeleşir, kalpler çıkar.
 - **Tepki verir.** Bir oturum bitince konfetiyle parti yapar. Bir soru seni beklerken başının üstünde `!` çıkar ve sana el sallar. Uzun süre bir şey olmazsa uyur (`z z`), dokununca gerinerek uyanır.
 - **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır. Taşırken bacaklarını sallar. Boyutu küçük, orta ya da büyük seçebilirsin.

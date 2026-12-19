@@ -55,6 +55,11 @@ enum Prefs {
         get { CGFloat(d.object(forKey: "petScale") as? Double ?? 3) }
         set { d.set(Double(newValue), forKey: "petScale") }
     }
+    /// let him pick tricks on his own (laptop, weights, juice…) when idle
+    static var autoTricks: Bool {
+        get { d.object(forKey: "autoTricks") as? Bool ?? true }
+        set { d.set(newValue, forKey: "autoTricks") }
+    }
     static var origin: NSPoint? {
         get {
             guard let a = d.array(forKey: "origin") as? [Double], a.count == 2 else { return nil }
@@ -859,7 +864,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
         m.addItem(.separator())
 
-        m.addItem(ActionItem(pet.sleeping ? "Uyandır" : "Bir numara yap") { [weak self] in self?.pet.trick() })
+        var trickItems: [NSMenuItem] = PetView.tricks.map { (title, a) in
+            ActionItem(title) { [weak self] in self?.pet.perform(a) }
+        }
+        trickItems.append(.separator())
+        trickItems.append(ActionItem("Rastgele numara") { [weak self] in self?.pet.trick() })
+        trickItems.append(ActionItem("Kendi kendine numara yapsın", checked: Prefs.autoTricks) { Prefs.autoTricks.toggle() })
+        m.addItem(submenu("Numaralar", trickItems))
+        if pet.sleeping { m.addItem(ActionItem("Uyandır") { [weak self] in self?.pet.wake() }) }
         m.addItem(submenu("Test balonu", [
             ActionItem("Oturum bitti") { [weak self] in self?.show(.sample("done")) },
             ActionItem("Soru soruyor") { [weak self] in self?.show(.sample("ask")) },
