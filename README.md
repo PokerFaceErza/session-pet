@@ -17,6 +17,7 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **İzinleri pet'ten onayla.** Claude bir izin istediğinde (örneğin bir komut çalıştırmak için) pet'te komutu gösteren bir kart açılır: **İzin ver**, **Oturum boyunca**, **Reddet** ya da **Claude'da sor**. Menüdeki **İzinleri buradan onayla** ile kapatabilirsin.
   - Pet hiçbir izni kendisi vermez. Tıklamazsan yaklaşık 2 dakika sonra kart kapanır ve izin her zamanki gibi Claude'da sorulur. Pet kapalıysa hiçbir şey beklemez.
   - **Oturum boyunca**, yalnızca Claude Code'un o istek için önerdiği izin kuralını kullanır ve onu sadece bu oturum için ekler. Ayar dosyalarına hiçbir şey yazılmaz. "Tüm izinleri atla" gibi modlara geçiş önerileri yok sayılır.
+  - Ekran kontrolü gibi Claude uygulamasının kendi onay kartıyla sorduğu izinler pet'e gelmez, yalnızca Claude'da onaylanır.
   - Cevap, yalnızca o isteği bekleyen hook'un okuduğu, rastgele adlı ve sadece senin okuyabildiğin bir dosyayla iletilir.
 - **Türkçe ve İngilizce.** Menüdeki **Dil / Language** ayarı **Otomatik**'teyken her kart, o oturumda Claude hangi dilde cevap veriyorsa o dilde yazılır. İstersen hep Türkçe ya da hep İngilizce yapabilirsin. Claude'un kendi İngilizce uyarıları (izin istekleri gibi) Türkçe kartlarda Türkçeye çevrilir.
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.

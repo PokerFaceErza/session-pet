@@ -327,6 +327,8 @@ def handle_perm(payload, base):
     tool = payload.get("tool_name") or ""
     if tool in ("AskUserQuestion", "ExitPlanMode") or not pet_listening():
         return                                         # normal dialog
+    if tool.startswith("mcp__computer-use__") or tool.startswith("mcp__remote-devices__computer"):
+        return       # screen control has its own approval in Claude; one click on the pet can't stand in for it
     what, why = perm_target(tool, payload.get("tool_input"))
     rules = session_rules(payload)
     req_id = os.urandom(16).hex()
