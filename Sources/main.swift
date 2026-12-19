@@ -69,15 +69,15 @@ struct Theme {
 
     static var current: Theme { Prefs.night ? night : day }
     static let night = Theme(
-        bg: NSColor(srgbRed: 0.075, green: 0.075, blue: 0.085, alpha: 0.97),
+        bg: NSColor(srgbRed: 0.078, green: 0.078, blue: 0.078, alpha: 0.96),
         fg: NSColor(white: 0.93, alpha: 1),
-        dim: NSColor(white: 0.60, alpha: 1),
-        accent: NSColor(srgbRed: 1.00, green: 0.55, blue: 0.25, alpha: 1))
+        dim: NSColor(white: 0.54, alpha: 1),
+        accent: NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1))
     static let day = Theme(
-        bg: NSColor(srgbRed: 1.0, green: 0.985, blue: 0.97, alpha: 0.98),
+        bg: NSColor(srgbRed: 0.98, green: 0.976, blue: 0.97, alpha: 0.97),
         fg: NSColor(white: 0.12, alpha: 1),
-        dim: NSColor(white: 0.42, alpha: 1),
-        accent: NSColor(srgbRed: 0.93, green: 0.42, blue: 0.10, alpha: 1))
+        dim: NSColor(white: 0.45, alpha: 1),
+        accent: NSColor(srgbRed: 0.76, green: 0.37, blue: 0.24, alpha: 1))
 }
 
 // MARK: - Personalities
@@ -245,54 +245,47 @@ final class Inbox {
 
 enum Sprite {
     static let base: [String] = [
-        "....T......T....",
-        ".....a....a.....",
-        "....oooooooo....",
         "...oooooooooo...",
-        "..oooooooooooo..",
-        "..ooWWooooWWoo..",
-        "..ooWEooooWEoo..",
-        "..oooooooooooo..",
-        "..ocoooMMoooco..",
         "...oooooooooo...",
-        "....oooooooo....",
-        "....oo....oo....",
+        "...ooEooooEoo...",
+        "...ooEooooEoo...",
+        ".oooooooooooooo.",
+        ".oooooooooooooo.",
+        "...oooooooooo...",
+        "...oooooooooo...",
+        "...o.o....o.o...",
+        "...o.o....o.o...",
     ]
-    static let cols = 16, rows = 12
+    static let cols = 16, rows = 10
+    static let legsB = "....o.o..o.o...."
+    static let body = NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
+    static let eye = NSColor(srgbRed: 0.07, green: 0.06, blue: 0.06, alpha: 1)
 
-    static func grid(blink: Bool, excited: Bool) -> [[Character]] {
+    /// blink: eyes half shut · step: 0/1 leg frame · armsUp: cheering
+    static func grid(blink: Bool, step: Int, armsUp: Bool) -> [[Character]] {
         var g = base.map { Array($0) }
-        if blink {
-            g[5] = g[5].map { $0 == "W" ? "o" : $0 }
-            g[6] = g[6].map { $0 == "W" ? "E" : $0 }
-        }
-        if excited {
-            g[8] = Array("..ocooMMMMooco..")
-            g[9] = Array("...ooooMMoooo...")
+        if blink { g[2] = g[2].map { $0 == "E" ? "o" : $0 } }
+        if step == 1 { g[8] = Array(legsB); g[9] = Array(legsB) }
+        if armsUp {
+            g[1] = Array("o..oooooooooo..o")
+            g[2][0] = "o"; g[2][15] = "o"
+            g[3] = Array("ooooo" + String(g[3][5...10]) + "ooooo")
+            g[4] = Array("...oooooooooo...")
+            g[5] = Array("...oooooooooo...")
         }
         return g
     }
 
-    static func color(_ c: Character, glow: Bool) -> NSColor? {
-        switch c {
-        case "o": return NSColor(srgbRed: 1.00, green: 0.55, blue: 0.25, alpha: 1)
-        case "a": return NSColor(srgbRed: 0.80, green: 0.40, blue: 0.17, alpha: 1)
-        case "T": return glow ? NSColor(srgbRed: 1.0, green: 0.95, blue: 0.55, alpha: 1)
-                              : NSColor(srgbRed: 1.0, green: 0.80, blue: 0.45, alpha: 1)
-        case "W": return .white
-        case "E", "M": return NSColor(srgbRed: 0.11, green: 0.09, blue: 0.10, alpha: 1)
-        case "c": return NSColor(srgbRed: 1.0, green: 0.45, blue: 0.45, alpha: 1)
-        default: return nil
-        }
-    }
-
     static func draw(at origin: NSPoint, scale s: CGFloat, blink: Bool = false,
-                     excited: Bool = false, glow: Bool = false) {
-        let g = grid(blink: blink, excited: excited)
+                     step: Int = 0, armsUp: Bool = false) {
+        let g = grid(blink: blink, step: step, armsUp: armsUp)
         for (r, row) in g.enumerated() {
             for (c, ch) in row.enumerated() {
-                guard let col = color(ch, glow: glow) else { continue }
-                col.setFill()
+                switch ch {
+                case "o": body.setFill()
+                case "E": eye.setFill()
+                default: continue
+                }
                 NSRect(x: origin.x + CGFloat(c) * s, y: origin.y + CGFloat(rows - 1 - r) * s,
                        width: s, height: s).fill()
             }
@@ -300,13 +293,12 @@ enum Sprite {
     }
 
     static func image(size: CGFloat) -> NSImage {
-        let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+        NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             let s = floor(size / CGFloat(cols))
             let w = s * CGFloat(cols), h = s * CGFloat(rows)
             draw(at: NSPoint(x: (size - w) / 2, y: (size - h) / 2), scale: s)
             return true
         }
-        return img
     }
 }
 
@@ -365,28 +357,28 @@ final class PetView: NSView {
         let excited = now < excitedUntil
         let s = PetView.scale
         let w = s * CGFloat(Sprite.cols), h = s * CGFloat(Sprite.rows)
-        let bob = excited ? CGFloat(abs(sin(phase * 9))) * 9 : CGFloat(sin(phase * 2.2)) * 2 + 2
+        let hop = excited ? CGFloat(abs(sin(phase * 9))) * 10 : 0
         let x = (bounds.width - w) / 2
-        let y: CGFloat = 12 + bob
+        let y: CGFloat = 14 + hop
+        // legs: fast while excited, a little shuffle every few seconds otherwise
+        let cycle = Int(phase * 6)
+        let step = excited ? cycle % 2 : ((cycle / 2) % 9 < 2 ? (cycle % 2) : 0)
 
-        // shadow shrinks as he jumps
-        let sw = w * (0.8 - bob / 60)
-        NSColor(white: 0, alpha: 0.22).setFill()
-        NSBezierPath(ovalIn: NSRect(x: (bounds.width - sw) / 2, y: 6, width: sw, height: 6)).fill()
+        let sw = w * (0.85 - hop / 70)
+        NSColor(white: 0, alpha: 0.25).setFill()
+        NSBezierPath(ovalIn: NSRect(x: (bounds.width - sw) / 2, y: 8, width: sw, height: 5)).fill()
 
         Sprite.draw(at: NSPoint(x: x, y: y), scale: s,
-                    blink: now < blinkUntil && !excited, excited: excited,
-                    glow: excited || (waiting && Int(phase * 2) % 2 == 0))
+                    blink: now < blinkUntil && !excited, step: step,
+                    armsUp: excited && cycle % 4 < 2)
 
-        if waiting {        // little "!" bubble: something is waiting for you
-            let r = NSRect(x: x + w - 6, y: y + h - 4, width: 18, height: 18)
-            Theme.current.accent.setFill()
-            NSBezierPath(ovalIn: r).fill()
+        if waiting && Int(phase * 2) % 2 == 0 {     // "!" over his head: something waits for you
             let attr: [NSAttributedString.Key: Any] = [
-                .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: NSColor.white]
+                .font: NSFont.monospacedSystemFont(ofSize: 15, weight: .heavy),
+                .foregroundColor: Sprite.body]
             let str = NSAttributedString(string: "!", attributes: attr)
             let sz = str.size()
-            str.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
+            str.draw(at: NSPoint(x: x + w / 2 - sz.width / 2, y: y + h + 3))
         }
     }
 }
@@ -394,7 +386,7 @@ final class PetView: NSView {
 // MARK: - Cards
 
 final class CardView: NSView {
-    static let pad: CGFloat = 14
+    static let pad: CGFloat = 16
     let event: PetEvent
     let title: NSAttributedString
     let body: NSAttributedString
@@ -413,7 +405,7 @@ final class CardView: NSView {
         let titleStyle = NSMutableParagraphStyle()
         titleStyle.lineBreakMode = .byTruncatingTail
         title = NSAttributedString(string: event.session, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .bold),
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold),
             .foregroundColor: theme.accent, .paragraphStyle: titleStyle])
 
         let b = NSMutableAttributedString()
@@ -422,14 +414,14 @@ final class CardView: NSView {
         }
         let spaced = NSMutableParagraphStyle()
         spaced.paragraphSpacingBefore = 5
-        add(Voices.line(event.kind), [.font: NSFont.systemFont(ofSize: 12.5),
-                                      .foregroundColor: theme.fg])
+        let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        add(Voices.line(event.kind), [.font: mono, .foregroundColor: theme.fg])
         if !event.hint.isEmpty {
             let isQuestion = event.kind == "ask"
             let text = event.kind == "done" ? "“\(event.hint)”" : event.hint
             add("\n" + text, [
-                .font: isQuestion ? NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-                                  : NSFontManager.shared.convert(NSFont.systemFont(ofSize: 12), toHaveTrait: .italicFontMask),
+                .font: isQuestion ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
+                                  : NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
                 .foregroundColor: isQuestion ? theme.fg : theme.dim, .paragraphStyle: spaced])
         }
         let shown: [String]
@@ -439,20 +431,20 @@ final class CardView: NSView {
         default: shown = []
         }
         let bullet = NSMutableParagraphStyle()
-        bullet.headIndent = 14
-        bullet.tabStops = [NSTextTab(textAlignment: .left, location: 14)]
-        bullet.paragraphSpacingBefore = 4
+        bullet.headIndent = 22
+        bullet.tabStops = [NSTextTab(textAlignment: .left, location: 22)]
+        bullet.paragraphSpacingBefore = 3
         for p in shown {
-            add("\n•\t" + p, [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: theme.fg,
-                              .paragraphStyle: bullet])
+            add("\n •\t" + p, [.font: mono, .foregroundColor: theme.fg, .paragraphStyle: bullet])
         }
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         let footer = NSMutableParagraphStyle(); footer.paragraphSpacingBefore = 7
         add("\ntıkla → oturuma git · \(f.string(from: Date(timeIntervalSince1970: event.ts)))",
-            [.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: theme.dim, .paragraphStyle: footer])
+            [.font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular),
+             .foregroundColor: theme.dim, .paragraphStyle: footer])
         body = b
 
-        let width: CGFloat = shown.isEmpty && event.hint.count < 60 ? 300 : 380
+        let width: CGFloat = shown.isEmpty && event.hint.count < 40 ? 360 : 440
         let inner = width - 2 * CardView.pad
         let th = ceil(title.size().height)          // always a single, truncated line
         let bh = ceil(body.boundingRect(with: NSSize(width: inner, height: 10_000),
@@ -466,16 +458,18 @@ final class CardView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var theme = Theme.night
+    private let isNight = Prefs.night
     private var titleHeight: CGFloat = 16
 
     var closeRect: NSRect { NSRect(x: bounds.width - 26, y: 8, width: 18, height: 18) }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 1.5, dy: 1.5)
-        let path = NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12)
+        let path = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
         theme.bg.setFill(); path.fill()
-        theme.accent.withAlphaComponent(hovered ? 1 : (urgent ? 0.95 : 0.7)).setStroke()
-        path.lineWidth = hovered || urgent ? 2.2 : 1.4
+        let quiet = isNight ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.12)
+        (hovered || urgent ? theme.accent : quiet).setStroke()
+        path.lineWidth = hovered || urgent ? 1.5 : 1
         path.stroke()
 
         let pad = CardView.pad
@@ -489,7 +483,7 @@ final class CardView: NSView {
         let x = NSBezierPath()
         x.move(to: NSPoint(x: c.minX, y: c.minY)); x.line(to: NSPoint(x: c.maxX, y: c.maxY))
         x.move(to: NSPoint(x: c.maxX, y: c.minY)); x.line(to: NSPoint(x: c.minX, y: c.maxY))
-        x.lineWidth = 1.6; x.lineCapStyle = .round
+        x.lineWidth = 1.3; x.lineCapStyle = .round
         (hovered ? theme.fg : theme.dim).setStroke(); x.stroke()
     }
 
@@ -1007,7 +1001,7 @@ func snapshot(to path: String) {
     let pet = PetView(frame: NSRect(x: 0, y: 0, width: 84, height: 84))
     pet.waiting = true
     let gap: CGFloat = 16
-    let colW: CGFloat = 400
+    let colW: CGFloat = 450
     let rowsH = samples.map { CardView(event: $0.0, detail: $0.1, theme: .night).frame.height + gap }.reduce(0, +)
     let canvas = NSView(frame: NSRect(x: 0, y: 0, width: colW * 2 + gap * 3, height: rowsH + 84 + gap * 2))
     canvas.wantsLayer = true

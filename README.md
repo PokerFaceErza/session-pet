@@ -74,4 +74,6 @@ install.sh / uninstall.sh
 
 ## Teşekkür
 
-Fikir [mattypark/claudeaiagentreminderguy](https://github.com/mattypark/claudeaiagentreminderguy) projesinden geliyor. Bu sürüm Hammerspoon yerine tek parça yerel bir Mac uygulaması olarak sıfırdan yazıldı. Karakter ve tüm kod bu projeye ait.
+Fikir [mattypark/claudeaiagentreminderguy](https://github.com/mattypark/claudeaiagentreminderguy) projesinden geliyor. Bu sürüm Hammerspoon yerine tek parça yerel bir Mac uygulaması olarak sıfırdan yazıldı. Karakter, Claude Code'un piksel maskotundan esinlenip kodla çizildi; görsel dosyası kullanılmıyor.
+
+Bu, Anthropic'in resmi bir projesi değildir.
