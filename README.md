@@ -1,0 +1,77 @@
+# Session Pet
+
+Ekranında duran küçük bir piksel arkadaş. Bir Claude Code oturumu bittiğinde, sana bir soru sorduğunda ya da seni beklediğinde yanında bir kart açar. Karta tıklayınca o oturumun penceresi öne gelir.
+
+Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiğini takip etmek zorunda kalmazsın.
+
+![Kartlar ve karakter](docs/preview.png)
+
+## Özellikler
+
+- **Her oturuma doğru isim.** `/rename` ile verdiğin adı, yoksa Claude'un otomatik başlığını, o da yoksa proje klasörünün adını kullanır.
+- **Soruyu kartta gösterir.** Claude bir seçenek sorduğunda soru ve seçenekler kartta görünür. Pencereyi değiştirmeye değip değmeyeceğini hemen anlarsın.
+- **Özet.** İstersen kart, oturumun ne yaptığını 3 ya da 6 maddeyle özetler.
+- **Tıkla, oturuma git.** Terminal.app ve iTerm2'de doğru sekmeyi öne getirir. Claude masaüstü uygulamasındaki oturumlar için uygulamayı açar.
+- **Kartlar üst üste dizilir.** Aynı anda dört oturum biterse dört ayrı kart görürsün. Üzerine gelince kart kaybolmaz.
+- **Altı kişilik:** Düz, Nazik, Coşkulu, Rahat, Kâhya, Yaramaz.
+- **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
+- **Gece ve gündüz modu.**
+- **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır.
+- **`⌃⌥⌘P`** ile gizle ya da göster. Menü çubuğunda da bir simgesi var.
+- **İzin gerekmez, internet kullanmaz.** Erişilebilirlik ya da ekran kaydı izni istemez, hiçbir yere veri göndermez. Kartlara yazılan metinlerdeki anahtar ve şifreye benzeyen her şey gizlenir.
+
+## Kurulum
+
+macOS 13 veya üstü. Gereken tek şey Xcode Command Line Tools (`xcode-select --install`) ve `jq`. İkisi de çoğu Mac'te zaten vardır.
+
+```bash
+git clone https://github.com/<kullanıcı-adın>/session-pet.git
+cd session-pet
+./install.sh
+```
+
+Kurulum şunları yapar:
+
+1. Uygulamayı derler ve `~/Applications/Session Pet.app` olarak kopyalar.
+2. Hook script'ini `~/.claude/hooks/session-pet-hook.py` olarak kopyalar.
+3. `~/.claude/settings.json` dosyasına `Stop`, `Notification`, `SessionEnd` ve `PreToolUse` hook'larını ekler. Dosya önce yedeklenir, mevcut hook'larına dokunulmaz.
+4. Girişte otomatik başlatmayı açar ve karakteri başlatır.
+
+Karakter ekranın sağ kenarında belirir. Üzerine tıkla, menüden **Test balonu**'nu seç.
+
+Kaldırmak için:
+
+```bash
+./uninstall.sh
+```
+
+## Nasıl çalışır
+
+```
+Claude Code olayı (Stop / Notification / SessionEnd / PreToolUse)
+        │
+        ▼
+~/.claude/hooks/session-pet-hook.py
+        │  oturum adını ~/.claude/sessions/<pid>.json içinden bulur
+        │  özet ve soruyu konuşma kaydından çıkarır, gizli bilgileri siler
+        ▼
+~/.claude/pet/inbox.jsonl          ← her olay için tek bir JSON satırı
+        │
+        ▼
+Session Pet.app                    ← dosyayı izler, kartı gösterir
+```
+
+Hook ve uygulama arasında soket ya da port yok, sadece bir dosya var. Uygulama kapalıyken gelen olaylar zararsızca dosyada kalır. Hook her zaman 0 koduyla çıkar, yani Claude'u asla yavaşlatmaz ya da durdurmaz.
+
+## Dosyalar
+
+```
+Sources/main.swift            uygulamanın tamamı (AppKit, tek dosya)
+hooks/session-pet-hook.py     Claude Code hook köprüsü
+build.sh                      .app paketini derler
+install.sh / uninstall.sh
+```
+
+## Teşekkür
+
+Fikir [mattypark/claudeaiagentreminderguy](https://github.com/mattypark/claudeaiagentreminderguy) projesinden geliyor. Bu sürüm Hammerspoon yerine tek parça yerel bir Mac uygulaması olarak sıfırdan yazıldı. Karakter ve tüm kod bu projeye ait.
