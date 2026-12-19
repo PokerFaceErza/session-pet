@@ -9,7 +9,8 @@ pkill -x SessionPet 2>/dev/null || true
 rm -rf "$HOME/Applications/Session Pet.app"
 rm -f "$HOME/.claude/hooks/session-pet-hook.py"
 rm -f "$HOME/Library/LaunchAgents/local.sessionpet.plist"
-rm -f "$HOME/.claude/pet/inbox.jsonl"
+rm -f "$HOME/.claude/pet/inbox.jsonl" "$HOME/.claude/pet/alive"
+rm -rf "$HOME/.claude/pet/replies"
 
 if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
   cp "$SETTINGS" "$SETTINGS.bak-session-pet-uninstall"

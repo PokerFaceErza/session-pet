@@ -14,6 +14,10 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Tıkla, oturuma git.** Terminal.app ve iTerm2'de doğru sekmeyi öne getirir. Claude masaüstü uygulamasındaki oturumlar için uygulamayı açar.
 - **Kartlar üst üste dizilir.** Aynı anda dört oturum biterse dört ayrı kart görürsün. Üzerine gelince kart kaybolmaz.
 - **Altı kişilik:** Düz, Nazik, Coşkulu, Rahat, Kâhya, Yaramaz.
+- **İzinleri pet'ten onayla.** Claude bir izin istediğinde (örneğin bir komut çalıştırmak için) pet'te komutu gösteren bir kart açılır: **İzin ver**, **Oturum boyunca**, **Reddet** ya da **Claude'da sor**. Menüdeki **İzinleri buradan onayla** ile kapatabilirsin.
+  - Pet hiçbir izni kendisi vermez. Tıklamazsan yaklaşık 2 dakika sonra kart kapanır ve izin her zamanki gibi Claude'da sorulur. Pet kapalıysa hiçbir şey beklemez.
+  - **Oturum boyunca**, yalnızca Claude Code'un o istek için önerdiği izin kuralını kullanır ve onu sadece bu oturum için ekler. Ayar dosyalarına hiçbir şey yazılmaz. "Tüm izinleri atla" gibi modlara geçiş önerileri yok sayılır.
+  - Cevap, yalnızca o isteği bekleyen hook'un okuduğu, rastgele adlı ve sadece senin okuyabildiğin bir dosyayla iletilir.
 - **Türkçe ve İngilizce.** Menüdeki **Dil / Language** ayarı **Otomatik**'teyken her kart, o oturumda Claude hangi dilde cevap veriyorsa o dilde yazılır. İstersen hep Türkçe ya da hep İngilizce yapabilirsin. Claude'un kendi İngilizce uyarıları (izin istekleri gibi) Türkçe kartlarda Türkçeye çevrilir.
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
 - **Gece ve gündüz modu.**
@@ -39,7 +43,7 @@ Kurulum şunları yapar:
 
 1. Uygulamayı derler ve `~/Applications/Session Pet.app` olarak kopyalar.
 2. Hook script'ini `~/.claude/hooks/session-pet-hook.py` olarak kopyalar.
-3. `~/.claude/settings.json` dosyasına `Stop`, `Notification`, `SessionEnd` ve `PreToolUse` hook'larını ekler. Dosya önce yedeklenir, mevcut hook'larına dokunulmaz.
+3. `~/.claude/settings.json` dosyasına `Stop`, `Notification`, `SessionEnd`, `PreToolUse` ve `PermissionRequest` hook'larını ekler. Dosya önce yedeklenir, mevcut hook'larına dokunulmaz.
 4. Girişte otomatik başlatmayı açar ve karakteri başlatır.
 
 Karakter ekranın sağ kenarında belirir. Üzerine tıkla, menüden **Test balonu**'nu seç.

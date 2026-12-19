@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -23,6 +24,9 @@ HOME = os.path.expanduser("~")
 SESSIONS_DIR = os.path.join(HOME, ".claude", "sessions")
 INBOX_DIR = os.path.join(HOME, ".claude", "pet")
 INBOX = os.path.join(INBOX_DIR, "inbox.jsonl")
+REPLIES = os.path.join(INBOX_DIR, "replies")      # the pet's answers to permission requests
+ALIVE = os.path.join(INBOX_DIR, "alive")          # touched by the pet while it takes permission requests
+PERM_WAIT = 110                                   # seconds to wait for a click before handing back
 MAX_INBOX_BYTES = 512 * 1024      # trim the inbox once it grows past this
 TAIL_BYTES = 300 * 1024           # how much of a transcript we read
 WIDTH = 110                       # max characters per bullet
@@ -253,6 +257,113 @@ def question(payload, lang):
     return q, [o for o in opts if o][:6]
 
 
+def post(event):
+    os.makedirs(INBOX_DIR, mode=0o700, exist_ok=True)
+    with open(INBOX, "a") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    os.chmod(INBOX, 0o600)
+
+
+# --- permission requests ----------------------------------------------------
+#
+# Claude Code runs this on PermissionRequest. We show the request on the pet and
+# wait for a click. The pet never decides by itself: no click (or the pet is not
+# running, or the person turned the feature off) means we print nothing and Claude
+# Code asks in its own dialog as usual.
+
+def pet_listening():
+    try:
+        st = os.stat(ALIVE)
+    except OSError:
+        return False
+    return st.st_uid == os.getuid() and time.time() - st.st_mtime < 20
+
+
+def perm_target(tool, args):
+    """(what, why): the command / file / url the tool wants, and its own description."""
+    if not isinstance(args, dict):
+        return "", ""
+    if tool in ("Bash", "Monitor"):
+        return args.get("command", ""), args.get("description", "")
+    for key in ("file_path", "notebook_path", "path", "url", "query", "pattern"):
+        if args.get(key):
+            return str(args[key]), ""
+    return json.dumps(args, ensure_ascii=False)[:300], ""
+
+
+def session_rules(payload):
+    """Claude Code's own suggestions, kept for this session only (never written to settings)."""
+    out = []
+    for sug in payload.get("permission_suggestions") or []:
+        if isinstance(sug, dict) and sug.get("type") in ("addRules", "addDirectories", "setMode"):
+            if sug.get("type") == "setMode" and sug.get("mode") not in ("acceptEdits",):
+                continue                      # never let a click switch on bypass-style modes
+            if sug.get("type") == "addRules" and sug.get("behavior") != "allow":
+                continue
+            rule = dict(sug)
+            rule["destination"] = "session"
+            out.append(rule)
+    return out
+
+
+def wait_for_reply(req_id, deadline):
+    path = os.path.join(REPLIES, req_id + ".json")
+    while time.time() < deadline:
+        try:
+            st = os.stat(path)
+            if st.st_uid == os.getuid():
+                with open(path) as f:
+                    data = json.load(f)
+                os.remove(path)
+                if data.get("id") == req_id:
+                    return data.get("decision", "")
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.25)
+    return ""
+
+
+def handle_perm(payload, base):
+    tool = payload.get("tool_name") or ""
+    if tool in ("AskUserQuestion", "ExitPlanMode") or not pet_listening():
+        return                                         # normal dialog
+    what, why = perm_target(tool, payload.get("tool_input"))
+    rules = session_rules(payload)
+    req_id = os.urandom(16).hex()
+    deadline = time.time() + PERM_WAIT
+    os.makedirs(REPLIES, mode=0o700, exist_ok=True)
+
+    event = dict(base, kind="perm", id=req_id, tool=tool, hint=fit(why, 140),
+                 points=[fit(what, 400)] if what else [], expires=deadline, can_session=bool(rules))
+    done = dict(base, kind="perm-done", id=req_id, ts=time.time())
+
+    def finish(*_):
+        try:
+            done["ts"] = time.time()
+            post(done)
+        finally:
+            os._exit(0)                       # cancelled (Esc / timeout): no decision
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, finish)
+
+    post(event)
+    decision = wait_for_reply(req_id, deadline)
+    done["ts"] = time.time()
+    post(done)
+
+    if decision == "allow":
+        out = {"behavior": "allow"}
+    elif decision == "allow_session":
+        out = {"behavior": "allow", "updatedPermissions": rules} if rules else {"behavior": "allow"}
+    elif decision == "deny":
+        out = {"behavior": "deny", "message": "The user denied this request from Session Pet."}
+    else:
+        return                                         # "ask in terminal" or no click
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                                                        "decision": out}}))
+    sys.stdout.flush()
+
+
 def trim_inbox():
     try:
         if os.path.getsize(INBOX) <= MAX_INBOX_BYTES:
@@ -294,6 +405,20 @@ def main():
         qs = (payload.get("tool_input") or {}).get("questions") or [{}]
         lang = lang_of(str(qs[0].get("question", "")) if isinstance(qs[0], dict) else "")
 
+    base = {
+        "ts": time.time(),
+        "session": fit(name if named else (title or folder), 60),
+        "session_id": sid,
+        "cwd": cwd,
+        "tty": tty_of(rec.get("pid")),
+        "pid": rec.get("pid") or 0,
+        "app": "desktop" if rec.get("entrypoint") == "claude-desktop" else "terminal",
+        "lang": lang,
+    }
+    if kind == "perm":
+        handle_perm(payload, base)
+        return
+
     hint, points = "", []
     if kind == "done":
         points = summary(entries)
@@ -305,23 +430,7 @@ def main():
     elif kind == "idle":
         hint = fit(payload.get("message") or "", 140)
 
-    event = {
-        "ts": time.time(),
-        "kind": kind,
-        "session": fit(name if named else (title or folder), 60),
-        "session_id": sid,
-        "hint": hint,
-        "points": points,
-        "cwd": cwd,
-        "tty": tty_of(rec.get("pid")),
-        "pid": rec.get("pid") or 0,
-        "app": "desktop" if rec.get("entrypoint") == "claude-desktop" else "terminal",
-        "lang": lang,
-    }
-    os.makedirs(INBOX_DIR, mode=0o700, exist_ok=True)
-    with open(INBOX, "a") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
-    os.chmod(INBOX, 0o600)
+    post(dict(base, kind=kind, hint=hint, points=points))
     trim_inbox()
 
 

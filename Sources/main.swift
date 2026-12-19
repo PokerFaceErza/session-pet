@@ -14,6 +14,8 @@ let home = fm.homeDirectoryForCurrentUser
 let petDir = home.appendingPathComponent(".claude/pet", isDirectory: true)
 let inboxURL = petDir.appendingPathComponent("inbox.jsonl")
 let soundsDir = petDir.appendingPathComponent("sounds", isDirectory: true)
+let repliesDir = petDir.appendingPathComponent("replies", isDirectory: true)
+let aliveURL = petDir.appendingPathComponent("alive")
 let agentLabel = "local.sessionpet"
 let agentURL = home.appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist")
 
@@ -60,6 +62,11 @@ enum Prefs {
     static var language: String {
         get { d.string(forKey: "language") ?? "auto" }
         set { d.set(newValue, forKey: "language") }
+    }
+    /// answer Claude's permission prompts from the pet's cards
+    static var approveHere: Bool {
+        get { d.object(forKey: "approveHere") as? Bool ?? true }
+        set { d.set(newValue, forKey: "approveHere") }
     }
     static var autoTricks: Bool {
         get { d.object(forKey: "autoTricks") as? Bool ?? true }
@@ -190,6 +197,20 @@ enum Voices {
     }
 
     static func footer(lang: String) -> String { lang == "en" ? "click → open session" : "tıkla → oturuma git" }
+
+    static func permLine(_ tool: String, lang: String) -> String {
+        lang == "en" ? "wants permission to use \(tool):" : "\(tool) kullanmak için iznini istiyor:"
+    }
+
+    /// (label, decision) for the permission card's buttons.
+    static func permButtons(lang: String, canSession: Bool) -> [(String, String)] {
+        let en = lang == "en"
+        var b: [(String, String)] = [(en ? "Allow" : "İzin ver", "allow")]
+        if canSession { b.append((en ? "Allow for session" : "Oturum boyunca", "allow_session")) }
+        b.append((en ? "Deny" : "Reddet", "deny"))
+        b.append((en ? "Ask in Claude" : "Claude'da sor", "ask"))
+        return b
+    }
 }
 
 // MARK: - Events
@@ -205,6 +226,10 @@ struct PetEvent {
     var app: String
     var pid: Int32
     var lang: String          // "tr", "en" or "" (unknown), as the hook detected it
+    var permId = ""           // permission requests: the hook's request id
+    var tool = ""
+    var expires = 0.0
+    var canSession = false
 
     /// The language this card is written in.
     var cardLang: String {
@@ -224,12 +249,26 @@ struct PetEvent {
         app = (json["app"] as? String) ?? "terminal"
         pid = Int32((json["pid"] as? Int) ?? 0)
         lang = (json["lang"] as? String) ?? ""
+        permId = (json["id"] as? String) ?? ""
+        tool = (json["tool"] as? String) ?? ""
+        expires = (json["expires"] as? Double) ?? 0
+        canSession = (json["can_session"] as? Bool) ?? false
     }
 
     static func sample(_ kind: String = "done", lang: String? = nil) -> PetEvent {
         var e = PetEvent(json: ["kind": kind, "ts": Date().timeIntervalSince1970])!
         let l = lang ?? (Prefs.language == "en" ? "en" : "tr")
         e.lang = l
+        if kind == "perm" {
+            e.session = l == "en" ? "blog-site" : "blog-sitesi"
+            e.tool = "Bash"
+            e.points = ["npm run build && npm test"]
+            e.hint = l == "en" ? "Build the site and run the tests" : "Siteyi derle ve testleri çalıştır"
+            e.canSession = true
+            e.permId = String(repeating: "0", count: 32)
+            e.expires = Date().timeIntervalSince1970 + 110
+            return e
+        }
         if l == "en" {
             switch kind {
             case "ask":
@@ -340,13 +379,15 @@ final class CardView: NSView {
     var hovered = false { didSet { needsDisplay = true } }
     var onOpen: (() -> Void)?
     var onClose: (() -> Void)?
+    var onButton: ((String) -> Void)?
+    private(set) var buttons: [(label: String, value: String, rect: NSRect)] = []
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     init(event: PetEvent, detail: Int, theme: Theme) {
         self.event = event
-        urgent = event.kind == "ask" || event.kind == "idle"
+        urgent = event.kind == "ask" || event.kind == "idle" || event.kind == "perm"
 
         let titleStyle = NSMutableParagraphStyle()
         titleStyle.lineBreakMode = .byTruncatingTail
@@ -362,7 +403,16 @@ final class CardView: NSView {
         spaced.paragraphSpacingBefore = 5
         let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         let lang = event.cardLang
-        add(Voices.line(event.kind, lang: lang), [.font: mono, .foregroundColor: theme.fg])
+        let isPerm = event.kind == "perm"
+        add(isPerm ? Voices.permLine(event.tool, lang: lang) : Voices.line(event.kind, lang: lang),
+            [.font: mono, .foregroundColor: theme.fg])
+        if isPerm, let what = event.points.first, !what.isEmpty {
+            let code = NSMutableParagraphStyle()
+            code.paragraphSpacingBefore = 5
+            code.lineBreakMode = .byCharWrapping
+            add("\n" + what, [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
+                               .foregroundColor: theme.accent, .paragraphStyle: code])
+        }
         if !event.hint.isEmpty {
             let isQuestion = event.kind == "ask"
             let text = event.kind == "done" ? "“\(event.hint)”"
@@ -392,12 +442,26 @@ final class CardView: NSView {
              .foregroundColor: theme.dim, .paragraphStyle: footer])
         body = b
 
-        let width: CGFloat = shown.isEmpty && event.hint.count < 40 ? 360 : 440
+        let width: CGFloat = isPerm ? 440 : (shown.isEmpty && event.hint.count < 40 ? 360 : 440)
         let inner = width - 2 * CardView.pad
         let th = ceil(title.size().height)          // always a single, truncated line
         let bh = ceil(body.boundingRect(with: NSSize(width: inner, height: 10_000),
                                         options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: th + 6 + bh + 2 * CardView.pad))
+        var height = th + 6 + bh + 2 * CardView.pad
+        var laid: [(label: String, value: String, rect: NSRect)] = []
+        if isPerm {                                  // 2 × 2 grid of buttons under the text
+            let labels = Voices.permButtons(lang: lang, canSession: event.canSession)
+            let bw = (inner - 8) / 2, bhgt: CGFloat = 28
+            let top = CardView.pad + th + 6 + bh + 10
+            for (i, (label, value)) in labels.enumerated() {
+                let r = NSRect(x: CardView.pad + CGFloat(i % 2) * (bw + 8),
+                               y: top + CGFloat(i / 2) * (bhgt + 8), width: bw, height: bhgt)
+                laid.append((label, value, r))
+            }
+            height += 10 + CGFloat((labels.count + 1) / 2) * (bhgt + 8) - 8
+        }
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        buttons = laid
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
         self.theme = theme
@@ -433,12 +497,32 @@ final class CardView: NSView {
         x.move(to: NSPoint(x: c.maxX, y: c.minY)); x.line(to: NSPoint(x: c.minX, y: c.maxY))
         x.lineWidth = 1.3; x.lineCapStyle = .round
         (hovered ? theme.fg : theme.dim).setStroke(); x.stroke()
+
+        for b in buttons {
+            let path = NSBezierPath(roundedRect: b.rect, xRadius: 6, yRadius: 6)
+            let primary = b.value == "allow"
+            let danger = b.value == "deny"
+            if primary { theme.accent.setFill(); path.fill() }
+            (primary ? theme.accent : danger ? NSColor(srgbRed: 0.9, green: 0.35, blue: 0.35, alpha: 0.9)
+                     : theme.dim.withAlphaComponent(0.6)).setStroke()
+            path.lineWidth = 1.2
+            path.stroke()
+            let color: NSColor = primary ? .white
+                : danger ? NSColor(srgbRed: 0.95, green: 0.42, blue: 0.42, alpha: 1)
+                : b.value == "ask" ? theme.dim : theme.fg
+            let str = NSAttributedString(string: b.label, attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: primary ? .semibold : .medium),
+                .foregroundColor: color])
+            let sz = str.size()
+            str.draw(at: NSPoint(x: b.rect.midX - sz.width / 2, y: b.rect.midY - sz.height / 2))
+        }
     }
 
     override func mouseEntered(with e: NSEvent) { hovered = true }
     override func mouseExited(with e: NSEvent) { hovered = false }
     override func mouseUp(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
+        if let b = buttons.first(where: { $0.rect.contains(p) }) { onButton?(b.value); return }
         if closeRect.insetBy(dx: -4, dy: -4).contains(p) { onClose?() } else { onOpen?() }
     }
 }
@@ -474,6 +558,7 @@ final class Card {
 
     var lifetime: TimeInterval {
         switch event.kind {
+        case "perm": return max(3, event.expires - Date().timeIntervalSince1970)
         case "ask", "idle": return 30
         case "end": return 6
         default: return view.frame.height > 120 ? 14 : 9
@@ -485,10 +570,15 @@ final class CardStack {
     var cards: [Card] = []
     var anchor: () -> NSRect = { .zero }
     var onOpen: ((PetEvent) -> Void)?
+    var onButton: ((PetEvent, String) -> Void)?
     var onChange: (() -> Void)?
     let maxCards = 5
 
-    var hasUrgent: Bool { cards.contains { $0.event.kind == "ask" || $0.event.kind == "idle" } }
+    var hasUrgent: Bool { cards.contains { ["ask", "idle", "perm"].contains($0.event.kind) } }
+
+    func remove(permId: String) {
+        for c in cards where c.event.kind == "perm" && c.event.permId == permId { remove(c) }
+    }
 
     func push(_ e: PetEvent) {
         let card = Card(event: e)
@@ -500,8 +590,15 @@ final class CardStack {
             guard let self, let card else { return }
             self.remove(card)
         }
+        card.view.onButton = { [weak self, weak card] value in
+            guard let self, let card else { return }
+            self.onButton?(card.event, value); self.remove(card)
+        }
         cards.append(card)
-        while cards.count > maxCards { remove(cards[0], relayout: false) }
+        // keep permission cards; drop the oldest ordinary card when there are too many
+        while cards.count > maxCards, let old = cards.first(where: { $0.event.kind != "perm" }) {
+            remove(old, relayout: false)
+        }
         layout(newest: card)
         card.window.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
@@ -516,7 +613,7 @@ final class CardStack {
         card.timer?.invalidate()
         card.timer = Timer.scheduledTimer(withTimeInterval: t, repeats: false) { [weak self, weak card] _ in
             guard let self, let card else { return }
-            if card.view.hovered { self.schedule(card, after: 2) } else { self.remove(card) }
+            if card.view.hovered && card.event.kind != "perm" { self.schedule(card, after: 2) } else { self.remove(card) }
         }
     }
 
@@ -703,6 +800,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastDone: [String: Double] = [:]
     var lastSeen: [String: Double] = [:]
     var hotKey: EventHotKeyRef?
+    var heartbeatTimer: Timer?
+
+    func applicationWillTerminate(_ n: Notification) { try? fm.removeItem(at: aliveURL) }
+
+    // MARK: permission requests
+
+    /// While this file is fresh, the hook sends permission requests here instead of only to Claude.
+    func heartbeat() {
+        if Prefs.approveHere {
+            try? fm.createDirectory(at: petDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let stamp = Data("\(Date().timeIntervalSince1970)".utf8)
+            fm.createFile(atPath: aliveURL.path, contents: stamp, attributes: [.posixPermissions: 0o600])
+        } else {
+            try? fm.removeItem(at: aliveURL)
+        }
+    }
+
+    func cleanReplies() {
+        for f in (try? fm.contentsOfDirectory(at: repliesDir, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: f)          // answers nobody is waiting for any more
+        }
+    }
+
+    /// Writes the person's click where the waiting hook (and only it) looks for it.
+    func answer(_ e: PetEvent, _ decision: String) {
+        guard e.permId.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil,
+              ["allow", "allow_session", "deny", "ask"].contains(decision),
+              e.expires > Date().timeIntervalSince1970 else { return }
+        try? fm.createDirectory(at: repliesDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard let data = try? JSONSerialization.data(withJSONObject: ["id": e.permId, "decision": decision]) else { return }
+        let tmp = repliesDir.appendingPathComponent(".\(e.permId).tmp")
+        let dst = repliesDir.appendingPathComponent("\(e.permId).json")
+        fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600])
+        _ = rename(tmp.path, dst.path)
+        if decision == "allow" || decision == "allow_session" { pet.react("done-small") }
+    }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = NSRunningApplication.current
@@ -733,6 +866,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return NSRect(x: vf.maxX - 10, y: vf.minY + 10, width: 1, height: 1)
         }
         stack.onOpen = { focus($0) }
+        stack.onButton = { [weak self] e, decision in self?.answer(e, decision) }
+        cleanReplies()
+        heartbeat()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() }
         stack.onChange = { [weak self] in self?.pet.waiting = self?.stack.hasUrgent ?? false }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -799,6 +936,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func handle(_ e: PetEvent) {
         let now = Date().timeIntervalSince1970
+        if e.kind == "perm-done" { stack.remove(permId: e.permId); return }
+        if e.kind == "perm" {
+            guard Prefs.approveHere, e.expires > now else { return }
+            show(e)
+            return
+        }
         let key = "\(e.sessionId)|\(e.kind)|\(e.hint)"
         if let t = lastSeen[key], now - t < 3 { return }
         lastSeen[key] = now
@@ -818,7 +961,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func show(_ e: PetEvent, sound: Bool = true) {
         stack.push(e)
         pet.react(e.kind)
-        if sound && !Prefs.muted && e.kind != "end" {
+        if sound && !Prefs.muted && e.kind != "end" && e.kind != "perm-done" {
             Sounds.play(e.kind == "done" ? Prefs.doneSound : Prefs.askSound)
         }
     }
@@ -896,6 +1039,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(ActionItem(Prefs.hidden ? "Evcil hayvanı göster" : "Evcil hayvanı gizle",
                              key: "p", mods: [.control, .option, .command]) { [weak self] in self?.toggleHidden() })
         m.addItem(ActionItem("Sesi kapat", checked: Prefs.muted) { Prefs.muted.toggle() })
+        m.addItem(ActionItem("İzinleri buradan onayla", checked: Prefs.approveHere) { [weak self] in
+            Prefs.approveHere.toggle()
+            self?.heartbeat()
+        })
         m.addItem(.separator())
 
         m.addItem(submenu("Kişilik", Voices.all.map { v in
@@ -965,6 +1112,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ActionItem("Soru soruyor") { [weak self] in self?.show(.sample("ask")) },
             ActionItem("Seni bekliyor") { [weak self] in self?.show(.sample("idle")) },
             ActionItem("Oturum kapandı") { [weak self] in self?.show(.sample("end")) },
+            ActionItem("İzin istiyor (deneme)") { [weak self] in self?.show(.sample("perm")) },
         ]))
         m.addItem(ActionItem("Tüm kartları kapat") { [weak self] in self?.stack.clear() })
         m.addItem(ActionItem("Konumu sıfırla") { [weak self] in
@@ -985,7 +1133,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 // MARK: - Snapshot mode (renders sample visuals to a PNG, for testing)
 
 func snapshot(to path: String) {
-    let samples: [(PetEvent, Int)] = [(.sample("done"), 0), (.sample("done"), 1), (.sample("ask"), 0), (.sample("idle"), 0)]
+    let samples: [(PetEvent, Int)] = [(.sample("done"), 0), (.sample("done"), 1), (.sample("ask"), 0), (.sample("perm"), 0)]
     var views: [NSView] = []
     for (night, lang) in [(true, "tr"), (false, "en")] {
         Prefs.d.set(night, forKey: "night")

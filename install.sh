@@ -36,22 +36,23 @@ CMD="/usr/bin/python3 \"$HOOK\""
 TMP=$(mktemp)
 jq --arg cmd "$CMD" '
   def mine: ((.command // "") | contains("session-pet-hook"));
-  def add(ev; kind; matcher):
+  def add(ev; kind; matcher; secs):
     .hooks[ev] = (
       ((.hooks[ev] // []) | map(.hooks = ((.hooks // []) | map(select(mine | not))))
                           | map(select((.hooks | length) > 0)))
-      + [ {hooks: [{type: "command", command: ($cmd + " " + kind), timeout: 10}]}
+      + [ {hooks: [{type: "command", command: ($cmd + " " + kind), timeout: secs}]}
           + (if matcher == null then {} else {matcher: matcher} end) ]
     );
   .hooks = (.hooks // {})
-  | add("Stop"; "done"; null)
-  | add("Notification"; "idle"; null)
-  | add("SessionEnd"; "end"; null)
-  | add("PreToolUse"; "ask"; "AskUserQuestion|ExitPlanMode")
+  | add("Stop"; "done"; null; 10)
+  | add("Notification"; "idle"; null; 10)
+  | add("SessionEnd"; "end"; null; 10)
+  | add("PreToolUse"; "ask"; "AskUserQuestion|ExitPlanMode"; 10)
+  | add("PermissionRequest"; "perm"; null; 120)
 ' "$SETTINGS" > "$TMP"
 jq empty "$TMP"
 mv "$TMP" "$SETTINGS"
-echo "hooked into $SETTINGS (Stop, Notification, SessionEnd, PreToolUse)"
+echo "hooked into $SETTINGS (Stop, Notification, SessionEnd, PreToolUse, PermissionRequest)"
 
 AGENT="$HOME/Library/LaunchAgents/local.sessionpet.plist"
 mkdir -p "$(dirname "$AGENT")"

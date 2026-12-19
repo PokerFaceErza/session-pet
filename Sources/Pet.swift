@@ -323,7 +323,7 @@ final class PetView: NSView {
         case "done":
             start(.party, 2.0)
             burst(.confetti, 26)
-        case "ask", "idle":
+        case "ask", "idle", "perm":
             start(.wave, 2.2)
         case "end":
             start(.wave, 1.4)
