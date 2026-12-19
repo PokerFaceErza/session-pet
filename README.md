@@ -16,7 +16,10 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Altı kişilik:** Düz, Nazik, Coşkulu, Rahat, Kâhya, Yaramaz.
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
 - **Gece ve gündüz modu.**
-- **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır.
+- **Kendi kendine yaşar.** Boşta dururken göz kırpar, etrafına bakar, yürür, el sallar, dans eder, şarkı söyler, düşünür (`?`) ve parıldar. Fareyi gözleriyle takip eder.
+- **Başını okşa.** Fareyi başının üstünde gezdirince yanakları pembeleşir, kalpler çıkar.
+- **Tepki verir.** Bir oturum bitince konfetiyle parti yapar. Bir soru seni beklerken başının üstünde `!` çıkar ve sana el sallar. Uzun süre bir şey olmazsa uyur (`z z`), dokununca gerinerek uyanır.
+- **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır. Taşırken bacaklarını sallar. Boyutu küçük, orta ya da büyük seçebilirsin.
 - **`⌃⌥⌘P`** ile gizle ya da göster. Menü çubuğunda da bir simgesi var.
 - **İzin gerekmez, internet kullanmaz.** Erişilebilirlik ya da ekran kaydı izni istemez, hiçbir yere veri göndermez. Kartlara yazılan metinlerdeki anahtar ve şifreye benzeyen her şey gizlenir.
 
@@ -66,7 +69,8 @@ Hook ve uygulama arasında soket ya da port yok, sadece bir dosya var. Uygulama 
 ## Dosyalar
 
 ```
-Sources/main.swift            uygulamanın tamamı (AppKit, tek dosya)
+Sources/main.swift            uygulama: kartlar, menü, olay takibi
+Sources/Pet.swift             karakter: çizim, ifadeler, animasyonlar
 hooks/session-pet-hook.py     Claude Code hook köprüsü
 build.sh                      .app paketini derler
 install.sh / uninstall.sh

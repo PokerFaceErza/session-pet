@@ -11,7 +11,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 xcrun swiftc -O -swift-version 5 \
   -framework AppKit -framework Carbon \
   -target "$(uname -m)-apple-macos13.0" \
-  Sources/main.swift -o "$APP/Contents/MacOS/SessionPet"
+  Sources/*.swift -o "$APP/Contents/MacOS/SessionPet"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

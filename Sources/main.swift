@@ -50,6 +50,11 @@ enum Prefs {
         get { d.string(forKey: "askSound") ?? "Ping" }
         set { d.set(newValue, forKey: "askSound") }
     }
+    /// pixel size of one sprite square: 2 small, 3 medium, 4 large
+    static var petScale: CGFloat {
+        get { CGFloat(d.object(forKey: "petScale") as? Double ?? 3) }
+        set { d.set(Double(newValue), forKey: "petScale") }
+    }
     static var origin: NSPoint? {
         get {
             guard let a = d.array(forKey: "origin") as? [Double], a.count == 2 else { return nil }
@@ -237,148 +242,6 @@ final class Inbox {
                   let e = PetEvent(json: obj), e.ts > lastTs else { continue }
             lastTs = e.ts
             onEvent(e)
-        }
-    }
-}
-
-// MARK: - Sprite
-
-enum Sprite {
-    static let base: [String] = [
-        "...oooooooooo...",
-        "...oooooooooo...",
-        "...ooEooooEoo...",
-        "...ooEooooEoo...",
-        ".oooooooooooooo.",
-        ".oooooooooooooo.",
-        "...oooooooooo...",
-        "...oooooooooo...",
-        "...o.o....o.o...",
-        "...o.o....o.o...",
-    ]
-    static let cols = 16, rows = 10
-    static let legsB = "....o.o..o.o...."
-    static let body = NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
-    static let eye = NSColor(srgbRed: 0.07, green: 0.06, blue: 0.06, alpha: 1)
-
-    /// blink: eyes half shut · step: 0/1 leg frame · armsUp: cheering
-    static func grid(blink: Bool, step: Int, armsUp: Bool) -> [[Character]] {
-        var g = base.map { Array($0) }
-        if blink { g[2] = g[2].map { $0 == "E" ? "o" : $0 } }
-        if step == 1 { g[8] = Array(legsB); g[9] = Array(legsB) }
-        if armsUp {
-            g[1] = Array("o..oooooooooo..o")
-            g[2][0] = "o"; g[2][15] = "o"
-            g[3] = Array("ooooo" + String(g[3][5...10]) + "ooooo")
-            g[4] = Array("...oooooooooo...")
-            g[5] = Array("...oooooooooo...")
-        }
-        return g
-    }
-
-    static func draw(at origin: NSPoint, scale s: CGFloat, blink: Bool = false,
-                     step: Int = 0, armsUp: Bool = false) {
-        let g = grid(blink: blink, step: step, armsUp: armsUp)
-        for (r, row) in g.enumerated() {
-            for (c, ch) in row.enumerated() {
-                switch ch {
-                case "o": body.setFill()
-                case "E": eye.setFill()
-                default: continue
-                }
-                NSRect(x: origin.x + CGFloat(c) * s, y: origin.y + CGFloat(rows - 1 - r) * s,
-                       width: s, height: s).fill()
-            }
-        }
-    }
-
-    static func image(size: CGFloat) -> NSImage {
-        NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
-            let s = floor(size / CGFloat(cols))
-            let w = s * CGFloat(cols), h = s * CGFloat(rows)
-            draw(at: NSPoint(x: (size - w) / 2, y: (size - h) / 2), scale: s)
-            return true
-        }
-    }
-}
-
-// MARK: - Pet view
-
-final class PetView: NSView {
-    static let scale: CGFloat = 4
-    var phase = 0.0
-    var blinkUntil = Date.distantPast
-    var nextBlink = Date().addingTimeInterval(3)
-    var excitedUntil = Date.distantPast
-    var waiting = false
-    var onClick: (() -> Void)?
-    var onMoved: ((Bool) -> Void)?
-
-    private var downMouse = NSPoint.zero
-    private var downOrigin = NSPoint.zero
-    private var dragged = false
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with e: NSEvent) {
-        downMouse = NSEvent.mouseLocation
-        downOrigin = window?.frame.origin ?? .zero
-        dragged = false
-    }
-
-    override func mouseDragged(with e: NSEvent) {
-        let p = NSEvent.mouseLocation
-        let dx = p.x - downMouse.x, dy = p.y - downMouse.y
-        if abs(dx) + abs(dy) > 3 { dragged = true }
-        if dragged {
-            window?.setFrameOrigin(NSPoint(x: downOrigin.x + dx, y: downOrigin.y + dy))
-            onMoved?(false)
-        }
-    }
-
-    override func mouseUp(with e: NSEvent) {
-        if dragged { onMoved?(true) } else { onClick?() }
-    }
-
-    override func rightMouseDown(with e: NSEvent) { onClick?() }
-
-    func tick() {
-        phase += 1.0 / 20.0
-        let now = Date()
-        if now > nextBlink {
-            blinkUntil = now.addingTimeInterval(0.14)
-            nextBlink = now.addingTimeInterval(Double.random(in: 2.5...6))
-        }
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let now = Date()
-        let excited = now < excitedUntil
-        let s = PetView.scale
-        let w = s * CGFloat(Sprite.cols), h = s * CGFloat(Sprite.rows)
-        let hop = excited ? CGFloat(abs(sin(phase * 9))) * 10 : 0
-        let x = (bounds.width - w) / 2
-        let y: CGFloat = 14 + hop
-        // legs: fast while excited, a little shuffle every few seconds otherwise
-        let cycle = Int(phase * 6)
-        let step = excited ? cycle % 2 : ((cycle / 2) % 9 < 2 ? (cycle % 2) : 0)
-
-        let sw = w * (0.85 - hop / 70)
-        NSColor(white: 0, alpha: 0.25).setFill()
-        NSBezierPath(ovalIn: NSRect(x: (bounds.width - sw) / 2, y: 8, width: sw, height: 5)).fill()
-
-        Sprite.draw(at: NSPoint(x: x, y: y), scale: s,
-                    blink: now < blinkUntil && !excited, step: step,
-                    armsUp: excited && cycle % 4 < 2)
-
-        if waiting && Int(phase * 2) % 2 == 0 {     // "!" over his head: something waits for you
-            let attr: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 15, weight: .heavy),
-                .foregroundColor: Sprite.body]
-            let str = NSAttributedString(string: "!", attributes: attr)
-            let sz = str.size()
-            str.draw(at: NSPoint(x: x + w / 2 - sz.width / 2, y: y + h + 3))
         }
     }
 }
@@ -763,9 +626,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil); return      // already running
         }
 
-        let size = NSSize(width: 84, height: 84)
+        let size = PetView.windowSize(scale: Prefs.petScale)
         petWindow = makePanel(NSRect(origin: startOrigin(size), size: size), shadow: false)
+        petWindow.ignoresMouseEvents = true      // only the critter itself catches clicks
         pet = PetView(frame: NSRect(origin: .zero, size: size))
+        pet.scale = Prefs.petScale
+        pet.autoresizingMask = [.width, .height]
         petWindow.contentView = pet
         pet.onClick = { [weak self] in self?.showPetMenu() }
         pet.onMoved = { [weak self] done in
@@ -777,7 +643,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         stack.anchor = { [weak self] in
             guard let self else { return .zero }
-            if !Prefs.hidden { return self.petWindow.frame }
+            if !Prefs.hidden { return self.petScreenRect }
             let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
             return NSRect(x: vf.maxX - 10, y: vf.minY + 10, width: 1, height: 1)
         }
@@ -791,10 +657,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = m
 
         inbox = Inbox { [weak self] in self?.handle($0) }
-        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
             guard let self, !Prefs.hidden else { return }
-            self.pet.tick()
+            self.pet.tick(dt: 1.0 / 24.0)
+            // let clicks through the transparent space around him
+            let catchMouse = self.pet.hovering || self.pet.dragging
+            if self.petWindow.ignoresMouseEvents == catchMouse { self.petWindow.ignoresMouseEvents = !catchMouse }
         }
+        tickTimer?.tolerance = 0.01
         registerHotKey()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -808,9 +678,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: position
 
+    /// The critter's own rectangle on screen (the window around him is bigger, for particles).
+    var petScreenRect: NSRect {
+        let r = pet.spriteRect
+        let f = petWindow.frame
+        return NSRect(x: f.minX + r.minX, y: f.minY + r.minY, width: r.width, height: r.height)
+    }
+
+    func applyScale(_ s: CGFloat) {
+        Prefs.petScale = s
+        let old = petWindow.frame
+        let size = PetView.windowSize(scale: s)
+        petWindow.setFrame(NSRect(x: old.midX - size.width / 2, y: old.minY, width: size.width, height: size.height),
+                           display: true)
+        pet.scale = s
+        Prefs.origin = petWindow.frame.origin
+        stack.layout(newest: nil)
+    }
+
     func defaultOrigin(_ size: NSSize) -> NSPoint {
         let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        return NSPoint(x: vf.maxX - size.width - 8, y: vf.midY - size.height / 2)
+        return NSPoint(x: vf.maxX - size.width + 30, y: vf.midY - size.height / 2)
     }
 
     func onScreen(_ r: NSRect) -> Bool {
@@ -844,7 +732,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func show(_ e: PetEvent, sound: Bool = true) {
         stack.push(e)
-        pet.excitedUntil = Date().addingTimeInterval(1.4)
+        pet.react(e.kind)
         if sound && !Prefs.muted && e.kind != "end" {
             Sounds.play(e.kind == "done" ? Prefs.doneSound : Prefs.askSound)
         }
@@ -895,7 +783,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func showPetMenu() {
         let m = NSMenu()
         fill(m)
-        m.popUp(positioning: nil, at: NSPoint(x: pet.bounds.midX, y: pet.bounds.maxY - 8), in: pet)
+        let r = pet.spriteRect
+        m.popUp(positioning: nil, at: NSPoint(x: r.midX, y: r.maxY), in: pet)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
@@ -960,12 +849,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(soundMenu("Bitti sesi", current: Prefs.doneSound) { Prefs.doneSound = $0 })
         m.addItem(soundMenu("Soru sesi", current: Prefs.askSound) { Prefs.askSound = $0 })
 
+        let sizes: [(String, CGFloat)] = [("Küçük", 2), ("Orta", 3), ("Büyük", 4)]
+        m.addItem(submenu("Boyut", sizes.map { (t, v) in
+            ActionItem(t, checked: Prefs.petScale == v) { [weak self] in self?.applyScale(v) }
+        }))
         m.addItem(ActionItem(Prefs.night ? "Gündüz moduna geç" : "Gece moduna geç") { [weak self] in
             Prefs.night.toggle()
             self?.show(.sample("done"), sound: false)
         })
         m.addItem(.separator())
 
+        m.addItem(ActionItem(pet.sleeping ? "Uyandır" : "Bir numara yap") { [weak self] in self?.pet.trick() })
         m.addItem(submenu("Test balonu", [
             ActionItem("Oturum bitti") { [weak self] in self?.show(.sample("done")) },
             ActionItem("Soru soruyor") { [weak self] in self?.show(.sample("ask")) },
@@ -998,12 +892,12 @@ func snapshot(to path: String) {
         for (e, detail) in samples { views.append(CardView(event: e, detail: detail, theme: Theme.current)) }
     }
     Prefs.d.removeObject(forKey: "night")
-    let pet = PetView(frame: NSRect(x: 0, y: 0, width: 84, height: 84))
-    pet.waiting = true
+    let gallery = PoseGallery()
     let gap: CGFloat = 16
     let colW: CGFloat = 450
     let rowsH = samples.map { CardView(event: $0.0, detail: $0.1, theme: .night).frame.height + gap }.reduce(0, +)
-    let canvas = NSView(frame: NSRect(x: 0, y: 0, width: colW * 2 + gap * 3, height: rowsH + 84 + gap * 2))
+    let width = max(colW * 2 + gap * 3, gallery.frame.width + gap * 2)
+    let canvas = NSView(frame: NSRect(x: 0, y: 0, width: width, height: rowsH + gallery.frame.height + gap * 2))
     canvas.wantsLayer = true
     canvas.layer?.backgroundColor = NSColor(white: 0.45, alpha: 1).cgColor
     var y = canvas.frame.height - gap
@@ -1015,11 +909,8 @@ func snapshot(to path: String) {
         y -= gap
         canvas.addSubview(v)
     }
-    pet.frame.origin = NSPoint(x: gap, y: gap)
-    canvas.addSubview(pet)
-    let excited = PetView(frame: NSRect(x: gap + 100, y: gap, width: 84, height: 84))
-    excited.excitedUntil = .distantFuture; excited.phase = 0.17
-    canvas.addSubview(excited)
+    gallery.frame.origin = NSPoint(x: gap, y: gap)
+    canvas.addSubview(gallery)
     let rep = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds)!
     canvas.cacheDisplay(in: canvas.bounds, to: rep)
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
