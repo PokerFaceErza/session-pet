@@ -29,7 +29,7 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 macOS 13 veya üstü. Gereken tek şey Xcode Command Line Tools (`xcode-select --install`) ve `jq`. İkisi de çoğu Mac'te zaten vardır.
 
 ```bash
-git clone https://github.com/<kullanıcı-adın>/session-pet.git
+git clone https://github.com/PokerFaceErza/session-pet.git
 cd session-pet
 ./install.sh
 ```
