@@ -14,6 +14,7 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Tıkla, oturuma git.** Terminal.app ve iTerm2'de doğru sekmeyi öne getirir. Claude masaüstü uygulamasındaki oturumlar için uygulamayı açar.
 - **Kartlar üst üste dizilir.** Aynı anda dört oturum biterse dört ayrı kart görürsün. Üzerine gelince kart kaybolmaz.
 - **Altı kişilik:** Düz, Nazik, Coşkulu, Rahat, Kâhya, Yaramaz.
+- **Türkçe ve İngilizce.** Menüdeki **Dil / Language** ayarı **Otomatik**'teyken her kart, o oturumda Claude hangi dilde cevap veriyorsa o dilde yazılır. İstersen hep Türkçe ya da hep İngilizce yapabilirsin. Claude'un kendi İngilizce uyarıları (izin istekleri gibi) Türkçe kartlarda Türkçeye çevrilir.
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
 - **Gece ve gündüz modu.**
 - **Kendi kendine yaşar.** Boşta dururken göz kırpar, etrafına bakar, yürür, el sallar, dans eder, şarkı söyler, düşünür (`?`) ve parıldar. Fareyi gözleriyle takip eder.

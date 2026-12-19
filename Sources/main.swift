@@ -56,6 +56,11 @@ enum Prefs {
         set { d.set(Double(newValue), forKey: "petScale") }
     }
     /// let him pick tricks on his own (laptop, weights, juice…) when idle
+    /// card language: "auto" (follow the session), "tr" or "en"
+    static var language: String {
+        get { d.string(forKey: "language") ?? "auto" }
+        set { d.set(newValue, forKey: "language") }
+    }
     static var autoTricks: Bool {
         get { d.object(forKey: "autoTricks") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoTricks") }
@@ -92,58 +97,99 @@ struct Theme {
 
 // MARK: - Personalities
 
+struct Lines { let done: [String], ask: [String], idle: [String], end: [String] }
+
 struct Voice {
     let key: String, label: String, example: String
-    let done: [String], ask: [String], idle: [String], end: [String]
+    let tr: Lines, en: Lines
 }
 
 enum Voices {
     static let all: [Voice] = [
         Voice(key: "duz", label: "Düz", example: "oturumu bitti — gidip bak.",
-              done: ["oturumu bitti — gidip bak.", "işini bitirdi — bakabilirsin."],
-              ask: ["bir soru soruyor — bir seçenek seç."],
-              idle: ["seni bekliyor."],
-              end: ["oturumu kapandı."]),
+              tr: Lines(done: ["oturumu bitti — gidip bak.", "işini bitirdi — bakabilirsin."],
+                        ask: ["bir soru soruyor — bir seçenek seç."],
+                        idle: ["seni bekliyor."],
+                        end: ["oturumu kapandı."]),
+              en: Lines(done: ["session is done — go take a look.", "finished — you can check it now."],
+                        ask: ["has a question — pick an option."],
+                        idle: ["is waiting on you."],
+                        end: ["session closed."])),
         Voice(key: "nazik", label: "Nazik", example: "oturumun bitti, bir göz atarsan çok sevinirim :)",
-              done: ["oturumun bitti, bir göz atarsan çok sevinirim :)", "işi bitti, müsait olunca bakarsın :)"],
-              ask: ["sana bir şey sormak istiyor, müsait olunca :)"],
-              idle: ["seni bekliyor, acele yok :)"],
-              end: ["oturum kapandı, emeğine sağlık :)"]),
+              tr: Lines(done: ["oturumun bitti, bir göz atarsan çok sevinirim :)", "işi bitti, müsait olunca bakarsın :)"],
+                        ask: ["sana bir şey sormak istiyor, müsait olunca :)"],
+                        idle: ["seni bekliyor, acele yok :)"],
+                        end: ["oturum kapandı, emeğine sağlık :)"]),
+              en: Lines(done: ["your session is done, would love for you to take a look :)", "all done, have a look whenever you're free :)"],
+                        ask: ["wants to ask you something, when you have a moment :)"],
+                        idle: ["is waiting for you, no rush :)"],
+                        end: ["session closed, great work :)"])),
         Voice(key: "coskulu", label: "Coşkulu", example: "BİTTİ! HADİ GEL BAK :D",
-              done: ["BİTTİ! HADİ GEL BAK :D", "TAMAMLANDI!! EFSANE :D"],
-              ask: ["SORU VAR! SEÇ SEÇ SEÇ :O"],
-              idle: ["SENİ BEKLİYOR!!! >:O"],
-              end: ["KAPANDI! MÜTHİŞTİ :D"]),
+              tr: Lines(done: ["BİTTİ! HADİ GEL BAK :D", "TAMAMLANDI!! EFSANE :D"],
+                        ask: ["SORU VAR! SEÇ SEÇ SEÇ :O"],
+                        idle: ["SENİ BEKLİYOR!!! >:O"],
+                        end: ["KAPANDI! MÜTHİŞTİ :D"]),
+              en: Lines(done: ["IS DONE! COME LOOK :D", "FINISHED!! LEGENDARY :D"],
+                        ask: ["HAS A QUESTION! PICK PICK PICK :O"],
+                        idle: ["NEEDS YOU!!! >:O"],
+                        end: ["CLOSED! THAT WAS AWESOME :D"])),
         Voice(key: "rahat", label: "Rahat", example: "işini bitirdi, ne zaman istersen :]",
-              done: ["işini bitirdi, ne zaman istersen :]", "tamamdır, keyfine bak :]"],
-              ask: ["bir şey soruyor, keyfine bak :]"],
-              idle: ["takılıyor, seni bekliyor :]"],
-              end: ["kapandı. görüşürüz :]"]),
+              tr: Lines(done: ["işini bitirdi, ne zaman istersen :]", "tamamdır, keyfine bak :]"],
+                        ask: ["bir şey soruyor, keyfine bak :]"],
+                        idle: ["takılıyor, seni bekliyor :]"],
+                        end: ["kapandı. görüşürüz :]"]),
+              en: Lines(done: ["wrapped up, whenever you're ready :]", "all good, take your time :]"],
+                        ask: ["has a little question, no stress :]"],
+                        idle: ["is hanging out, waiting for you :]"],
+                        end: ["closed. later :]"])),
         Voice(key: "kahya", label: "Kâhya", example: "görevini tamamladı efendim. Müsait olduğunuzda.",
-              done: ["görevini tamamladı efendim. Müsait olduğunuzda."],
-              ask: ["efendim, bir tercihiniz rica ediliyor."],
-              idle: ["talimatlarınızı bekliyor efendim."],
-              end: ["oturum sonlandırıldı efendim."]),
+              tr: Lines(done: ["görevini tamamladı efendim. Müsait olduğunuzda."],
+                        ask: ["efendim, bir tercihiniz rica ediliyor."],
+                        idle: ["talimatlarınızı bekliyor efendim."],
+                        end: ["oturum sonlandırıldı efendim."]),
+              en: Lines(done: ["has completed its task. At your convenience."],
+                        ask: ["requests your preference, if you please."],
+                        idle: ["awaits your instructions."],
+                        end: ["session concluded."])),
         Voice(key: "yaramaz", label: "Yaramaz", example: "bitti. hallettim o7",
-              done: ["bitti. hallettim o7", "tamam tamam bitti. bak hadi >:3"],
-              ask: ["seç birini. dikkatli seç >:3"],
-              idle: ["bekliyorum... bekliyorum... >:("],
-              end: ["kapandım. bay bay o/"]),
+              tr: Lines(done: ["bitti. hallettim o7", "tamam tamam bitti. bak hadi >:3"],
+                        ask: ["seç birini. dikkatli seç >:3"],
+                        idle: ["bekliyorum... bekliyorum... >:("],
+                        end: ["kapandım. bay bay o/"]),
+              en: Lines(done: ["done. i did the thing o7", "ok ok it's done. go look >:3"],
+                        ask: ["pick one. choose wisely >:3"],
+                        idle: ["waiting... waiting... >:("],
+                        end: ["closed. bye bye o/"])),
     ]
 
     static var current: Voice { all.first { $0.key == Prefs.voice } ?? all[0] }
 
-    static func line(_ kind: String) -> String {
-        let v = current
+    static func line(_ kind: String, lang: String) -> String {
+        let l = lang == "en" ? current.en : current.tr
         let pool: [String]
         switch kind {
-        case "ask": pool = v.ask
-        case "idle": pool = v.idle
-        case "end": pool = v.end
-        default: pool = v.done
+        case "ask": pool = l.ask
+        case "idle": pool = l.idle
+        case "end": pool = l.end
+        default: pool = l.done
         }
         return pool.randomElement() ?? ""
     }
+
+    /// Claude Code's own notices arrive in English; say them in Turkish when the card is Turkish.
+    static func notice(_ text: String, lang: String) -> String {
+        guard lang == "tr" else { return text }
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if let r = t.range(of: #"^Claude needs your permission to use (.+)$"#, options: .regularExpression) {
+            let tool = String(t[r]).replacingOccurrences(of: "Claude needs your permission to use ", with: "")
+            return "\(tool) kullanmak için iznini istiyor"
+        }
+        if t.lowercased().contains("waiting for your input") { return "senden yanıt bekliyor" }
+        if t.lowercased().contains("needs your attention") { return "ilgini bekliyor" }
+        return text
+    }
+
+    static func footer(lang: String) -> String { lang == "en" ? "click → open session" : "tıkla → oturuma git" }
 }
 
 // MARK: - Events
@@ -158,6 +204,13 @@ struct PetEvent {
     var tty: String
     var app: String
     var pid: Int32
+    var lang: String          // "tr", "en" or "" (unknown), as the hook detected it
+
+    /// The language this card is written in.
+    var cardLang: String {
+        if Prefs.language == "tr" || Prefs.language == "en" { return Prefs.language }
+        return lang.isEmpty ? "tr" : lang
+    }
 
     init?(json: [String: Any]) {
         guard let kind = json["kind"] as? String else { return nil }
@@ -170,10 +223,35 @@ struct PetEvent {
         tty = (json["tty"] as? String) ?? ""
         app = (json["app"] as? String) ?? "terminal"
         pid = Int32((json["pid"] as? Int) ?? 0)
+        lang = (json["lang"] as? String) ?? ""
     }
 
-    static func sample(_ kind: String = "done") -> PetEvent {
+    static func sample(_ kind: String = "done", lang: String? = nil) -> PetEvent {
         var e = PetEvent(json: ["kind": kind, "ts": Date().timeIntervalSince1970])!
+        let l = lang ?? (Prefs.language == "en" ? "en" : "tr")
+        e.lang = l
+        if l == "en" {
+            switch kind {
+            case "ask":
+                e.session = "payments-api-refactor"
+                e.hint = "Should I run the database migration now?"
+                e.points = ["Yes, run it now", "Back up first", "Wait for now"]
+            case "idle":
+                e.session = "blog-site"
+                e.hint = "Claude needs your permission to use Bash"
+            case "end":
+                e.session = "test-session"
+            default:
+                e.session = "statusline-setup"
+                e.points = [
+                    "Wrote the colour-coded status line to ~/.claude/statusline.sh",
+                    "Registered it in settings.json and backed up the old file",
+                    "Tested folder names with spaces and Turkish characters",
+                    "It shows up in new terminal sessions",
+                ]
+            }
+            return e
+        }
         switch kind {
         case "ask":
             e.session = "odeme-api-duzenleme"
@@ -283,10 +361,12 @@ final class CardView: NSView {
         let spaced = NSMutableParagraphStyle()
         spaced.paragraphSpacingBefore = 5
         let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        add(Voices.line(event.kind), [.font: mono, .foregroundColor: theme.fg])
+        let lang = event.cardLang
+        add(Voices.line(event.kind, lang: lang), [.font: mono, .foregroundColor: theme.fg])
         if !event.hint.isEmpty {
             let isQuestion = event.kind == "ask"
-            let text = event.kind == "done" ? "“\(event.hint)”" : event.hint
+            let text = event.kind == "done" ? "“\(event.hint)”"
+                     : event.kind == "idle" ? Voices.notice(event.hint, lang: lang) : event.hint
             add("\n" + text, [
                 .font: isQuestion ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
                                   : NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
@@ -307,7 +387,7 @@ final class CardView: NSView {
         }
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         let footer = NSMutableParagraphStyle(); footer.paragraphSpacingBefore = 7
-        add("\ntıkla → oturuma git · \(f.string(from: Date(timeIntervalSince1970: event.ts)))",
+        add("\n\(Voices.footer(lang: lang)) · \(f.string(from: Date(timeIntervalSince1970: event.ts)))",
             [.font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular),
              .foregroundColor: theme.dim, .paragraphStyle: footer])
         body = b
@@ -827,6 +907,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return item
         }))
 
+        let langs = [("Otomatik (oturumun diline göre)", "auto"), ("Türkçe", "tr"), ("English", "en")]
+        m.addItem(submenu("Dil / Language", langs.map { (t, v) in
+            ActionItem(t, checked: Prefs.language == v) { [weak self] in
+                Prefs.language = v
+                self?.show(.sample("done", lang: v == "auto" ? nil : v), sound: false)
+            }
+        }))
+
         let details = [("Sadece isim", 0), ("Özet (3 madde)", 1), ("Tam özet (6 madde)", 2)]
         m.addItem(submenu("Kart detayı", details.map { (t, v) in
             ActionItem(t, checked: Prefs.detail == v) { [weak self] in
@@ -899,15 +987,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 func snapshot(to path: String) {
     let samples: [(PetEvent, Int)] = [(.sample("done"), 0), (.sample("done"), 1), (.sample("ask"), 0), (.sample("idle"), 0)]
     var views: [NSView] = []
-    for night in [true, false] {
+    for (night, lang) in [(true, "tr"), (false, "en")] {
         Prefs.d.set(night, forKey: "night")
-        for (e, detail) in samples { views.append(CardView(event: e, detail: detail, theme: Theme.current)) }
+        for (e, detail) in samples {
+            var ev = PetEvent.sample(e.kind, lang: lang)
+            ev.lang = lang
+            views.append(CardView(event: ev, detail: detail, theme: Theme.current))
+        }
     }
     Prefs.d.removeObject(forKey: "night")
     let gallery = PoseGallery()
     let gap: CGFloat = 16
     let colW: CGFloat = 450
-    let rowsH = samples.map { CardView(event: $0.0, detail: $0.1, theme: .night).frame.height + gap }.reduce(0, +)
+    let rowsH = views.prefix(samples.count).map { $0.frame.height + gap }.reduce(0, +)
+        .maximum(views.suffix(samples.count).map { $0.frame.height + gap }.reduce(0, +))
     let width = max(colW * 2 + gap * 3, gallery.frame.width + gap * 2)
     let canvas = NSView(frame: NSRect(x: 0, y: 0, width: width, height: rowsH + gallery.frame.height + gap * 2))
     canvas.wantsLayer = true
@@ -927,6 +1020,8 @@ func snapshot(to path: String) {
     canvas.cacheDisplay(in: canvas.bounds, to: rep)
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }
+
+extension CGFloat { func maximum(_ o: CGFloat) -> CGFloat { Swift.max(self, o) } }
 
 // MARK: - Main
 

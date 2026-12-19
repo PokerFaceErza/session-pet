@@ -43,7 +43,7 @@ SECRETS = [re.compile(p) for p in (
 
 def redact(text):
     for pattern in SECRETS:
-        text = pattern.sub("[gizlendi]", text)
+        text = pattern.sub("[***]", text)
     return text
 
 
@@ -169,11 +169,76 @@ def transcript_title(entries):
     return redact(title), prompt
 
 
-def question(payload):
+# --- language: which language is this session speaking? -------------------
+TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
+TR_WORDS = {"ve", "bir", "bu", "için", "ile", "da", "de", "mi", "mı", "ne", "çok", "daha", "olarak",
+            "şu", "ama", "gibi", "var", "yok", "değil", "ben", "sen", "nasıl", "şimdi", "tamam",
+            "evet", "hayır", "olan", "sonra", "önce", "dosya", "yaptım", "ekledim", "kurdum"}
+EN_WORDS = {"the", "and", "is", "to", "of", "you", "it", "for", "that", "this", "with", "are",
+            "was", "be", "on", "not", "have", "what", "can", "your", "i", "now", "done", "added",
+            "will", "file", "from", "all", "it's", "i've", "here"}
+
+
+def lang_of(text):
+    """'tr', 'en', or '' when the text gives no clear signal."""
+    if not text:
+        return ""
+    words = re.findall(r"[a-zçğıöşü']+", text.lower())
+    tr = sum(1 for c in text if c in TR_CHARS) * 0.5 + sum(2 for w in words if w in TR_WORDS)
+    en = sum(2 for w in words if w in EN_WORDS)
+    if tr == en:
+        return ""
+    return "tr" if tr > en else "en"
+
+
+def assistant_texts(entries, limit=4):
+    """Text of the newest few assistant messages (newest first)."""
+    out = []
+    for entry in reversed(entries):
+        if entry.get("type") != "assistant":
+            continue
+        content = (entry.get("message") or {}).get("content")
+        text = ""
+        if isinstance(content, str):
+            text = content
+        elif isinstance(content, list):
+            text = "\n".join(b.get("text", "") for b in content
+                             if isinstance(b, dict) and b.get("type") == "text")
+        text = text.strip()
+        if text:
+            out.append(text[:3000])
+            if len(out) >= limit:
+                break
+    return out
+
+
+def typed_prompt(entries):
+    """What the person actually typed last (Claude Code records it as 'last-prompt')."""
+    for entry in reversed(entries):
+        if entry.get("type") == "last-prompt":
+            raw = entry.get("lastPrompt") or ""
+            raw = re.sub(r"<[^>]+>.*?</[^>]+>", " ", raw, flags=re.S)
+            return re.sub(r"\[Image[^\]]*\]|<[^>]*>", " ", raw)
+    return ""
+
+
+def session_lang(entries, payload):
+    """The language Claude is answering in; falls back to what the person typed."""
+    texts = assistant_texts(entries)
+    if texts:
+        lang = lang_of(texts[0]) or lang_of("\n".join(texts))
+        if lang:
+            return lang
+    return lang_of(typed_prompt(entries))
+
+
+def question(payload, lang):
     """(question, options) when Claude puts a picker or a plan on screen."""
     tool = payload.get("tool_name") or ""
     args = payload.get("tool_input") or {}
     if tool == "ExitPlanMode":
+        if lang == "en":
+            return "wants your OK on the plan before it starts coding", ["Approve the plan, or send it back"]
         return "kodlamaya başlamak için planını onaylamanı bekliyor", ["Planı onayla ya da geri gönder"]
     qs = args.get("questions") if isinstance(args, dict) else None
     if not isinstance(qs, list) or not qs or not isinstance(qs[0], dict):
@@ -183,7 +248,8 @@ def question(payload):
     if len(qs) > 1:
         q += "  (1/%d)" % len(qs)
     opts = [fit(o.get("label", "")) for o in first.get("options") or [] if isinstance(o, dict)]
-    opts += ["sonra: " + fit(x.get("header") or x.get("question") or "") for x in qs[1:] if isinstance(x, dict)]
+    then = "then: " if lang == "en" else "sonra: "
+    opts += [then + fit(x.get("header") or x.get("question") or "") for x in qs[1:] if isinstance(x, dict)]
     return q, [o for o in opts if o][:6]
 
 
@@ -223,12 +289,17 @@ def main():
     entries = read_tail(payload.get("transcript_path", ""))
     title, prompt = ("", "") if named else transcript_title(entries)
 
+    lang = session_lang(entries, payload)
+    if kind == "ask" and not lang:
+        qs = (payload.get("tool_input") or {}).get("questions") or [{}]
+        lang = lang_of(str(qs[0].get("question", "")) if isinstance(qs[0], dict) else "")
+
     hint, points = "", []
     if kind == "done":
         points = summary(entries)
         hint = "" if named else prompt
     elif kind == "ask":
-        hint, points = question(payload)
+        hint, points = question(payload, lang)
         if not hint and not points:
             return                                   # nothing worth interrupting for
     elif kind == "idle":
@@ -245,6 +316,7 @@ def main():
         "tty": tty_of(rec.get("pid")),
         "pid": rec.get("pid") or 0,
         "app": "desktop" if rec.get("entrypoint") == "claude-desktop" else "terminal",
+        "lang": lang,
     }
     os.makedirs(INBOX_DIR, mode=0o700, exist_ok=True)
     with open(INBOX, "a") as f:
