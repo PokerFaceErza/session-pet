@@ -43,16 +43,22 @@ jq --arg cmd "$CMD" '
       + [ {hooks: [{type: "command", command: ($cmd + " " + kind), timeout: secs}]}
           + (if matcher == null then {} else {matcher: matcher} end) ]
     );
+  def drop(ev):
+    if .hooks[ev] then
+      .hooks[ev] = ((.hooks[ev] | map(.hooks = ((.hooks // []) | map(select(mine | not)))))
+                    | map(select((.hooks | length) > 0)))
+      | if (.hooks[ev] | length) == 0 then del(.hooks[ev]) else . end
+    else . end;
   .hooks = (.hooks // {})
   | add("Stop"; "done"; null; 10)
   | add("Notification"; "idle"; null; 10)
-  | add("SessionEnd"; "end"; null; 10)
+  | drop("SessionEnd")
   | add("PreToolUse"; "ask"; "AskUserQuestion|ExitPlanMode"; 10)
   | add("PermissionRequest"; "perm"; null; 120)
 ' "$SETTINGS" > "$TMP"
 jq empty "$TMP"
 mv "$TMP" "$SETTINGS"
-echo "hooked into $SETTINGS (Stop, Notification, SessionEnd, PreToolUse, PermissionRequest)"
+echo "hooked into $SETTINGS (Stop, Notification, PreToolUse, PermissionRequest)"
 
 AGENT="$HOME/Library/LaunchAgents/local.sessionpet.plist"
 mkdir -p "$(dirname "$AGENT")"

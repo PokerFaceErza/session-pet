@@ -949,7 +949,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let t = lastDone[e.sessionId], now - t < 600 {
             return                      // we already told you this one is done
         }
-        if e.kind == "done" { lastDone[e.sessionId] = now }
+        // a finished turn, or one that ended with a question: the later generic
+        // "Claude is waiting for your input" notice would only repeat it
+        if e.kind == "done" || (e.kind == "idle" && !e.hint.lowercased().contains("waiting for your input")) {
+            lastDone[e.sessionId] = now
+        }
         if e.kind != "end" {
             recent.removeAll { $0.sessionId == e.sessionId && !e.sessionId.isEmpty }
             recent.insert(e, at: 0)

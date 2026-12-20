@@ -11,6 +11,7 @@ Rules this script keeps:
   * never touches the network
   * anything that looks like a credential is redacted before it is written
 """
+import calendar
 import glob
 import json
 import os
@@ -226,6 +227,71 @@ def typed_prompt(entries):
     return ""
 
 
+def is_typed_prompt(entry):
+    """A message the person actually wrote (not a tool result or an automatic event)."""
+    if entry.get("type") != "user":
+        return False
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return bool(content.strip()) and not content.lstrip().startswith("<")
+    if isinstance(content, list):
+        kinds = {b.get("type") for b in content if isinstance(b, dict)}
+        return "text" in kinds and "tool_result" not in kinds
+    return False
+
+
+def current_turn(entries):
+    """Everything since the person's last typed message."""
+    for i in range(len(entries) - 1, -1, -1):
+        if is_typed_prompt(entries[i]):
+            return entries[i + 1:]
+    return entries[-60:]
+
+
+def question_for_user(entries):
+    """The question Claude ended its turn with, if it is waiting on an answer."""
+    turn = current_turn(entries)
+    ask = ""
+    for entry in turn:
+        if entry.get("type") != "assistant":
+            continue
+        for block in (entry.get("message") or {}).get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use" \
+                    and str(block.get("name", "")).endswith("wrap_up"):
+                ask = ((block.get("input") or {}).get("ask") or "").strip() or ask
+    if ask:
+        return ask
+    texts = assistant_texts(turn, limit=1)
+    if texts:
+        lines = [l.strip().strip("*_ ") for l in plain(texts[0]).splitlines() if l.strip()]
+        if lines and lines[-1].endswith("?"):
+            return lines[-1]
+    return ""
+
+
+BG_LAUNCH = re.compile(r"running in background with ID: ([A-Za-z0-9_-]+)|"
+                       r"(?:Async agent launched|launched successfully)[^\n]*?agentId: ([A-Za-z0-9_-]+)")
+BG_DONE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>")
+
+
+def background_running(entries, window=3600):
+    """True when a background command or agent started in the last hour has not reported back."""
+    started, finished = set(), set()
+    now = time.time()
+    for entry in entries:
+        raw = json.dumps(entry, ensure_ascii=False)
+        ts = entry.get("timestamp") or ""
+        try:
+            age = now - calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S"))   # transcript times are UTC
+        except ValueError:
+            age = 0
+        for m in BG_LAUNCH.finditer(raw):
+            if age < window:
+                started.add(m.group(1) or m.group(2))
+        finished.update(BG_DONE.findall(raw))
+    return bool(started - finished)
+
+
 def session_lang(entries, payload):
     """The language Claude is answering in; falls back to what the person typed."""
     texts = assistant_texts(entries)
@@ -421,10 +487,19 @@ def main():
         handle_perm(payload, base)
         return
 
+    if kind == "end":
+        return       # sessions also close on their own (app quits, archiving): not worth a card
+
     hint, points = "", []
     if kind == "done":
-        points = summary(entries)
-        hint = "" if named else prompt
+        if background_running(entries):
+            return                                   # still working in the background
+        question = question_for_user(entries)
+        if question:
+            kind, hint = "idle", fit(question, 180)  # it stopped to ask you something
+        else:
+            points = summary(entries)
+            hint = "" if named else prompt
     elif kind == "ask":
         hint, points = question(payload, lang)
         if not hint and not points:
