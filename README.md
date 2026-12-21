@@ -1,38 +1,43 @@
 # Session Pet
 
-Ekranında duran küçük bir piksel arkadaş. Bir Claude Code oturumu bittiğinde, sana bir soru sorduğunda ya da seni beklediğinde yanında bir kart açar. Karta tıklayınca o oturumun penceresi öne gelir.
+**English** · [Türkçe](README.tr.md)
 
-Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiğini takip etmek zorunda kalmazsın.
+A little pixel friend that lives on your screen. When a Claude Code session finishes, asks you a question or is waiting on you, it pops up a card next to you. Click the card and that session's window comes to the front.
 
-![Kartlar ve karakter](docs/preview.png)
+If you run several Claude sessions at once, you no longer have to keep checking which one is done.
 
-## Özellikler
+![Cards and the pet](docs/preview.png)
 
-- **Her oturuma doğru isim.** `/rename` ile verdiğin adı, yoksa Claude'un otomatik başlığını, o da yoksa proje klasörünün adını kullanır.
-- **Soruyu kartta gösterir.** Claude bir seçenek sorduğunda soru ve seçenekler kartta görünür. Pencereyi değiştirmeye değip değmeyeceğini hemen anlarsın.
-- **Özet.** İstersen kart, oturumun ne yaptığını 3 ya da 6 maddeyle özetler.
-- **Tıkla, oturuma git.** Terminal.app ve iTerm2'de doğru sekmeyi öne getirir. Claude masaüstü uygulamasındaki oturumlar için uygulamayı açar.
-- **Kartlar üst üste dizilir.** Aynı anda dört oturum biterse dört ayrı kart görürsün. Üzerine gelince kart kaybolmaz.
-- **Altı kişilik:** Düz, Nazik, Coşkulu, Rahat, Kâhya, Yaramaz.
-- **İzinleri pet'ten onayla.** Claude bir izin istediğinde (örneğin bir komut çalıştırmak için) pet'te komutu gösteren bir kart açılır: **İzin ver**, **Oturum boyunca**, **Reddet** ya da **Claude'da sor**. Menüdeki **İzinleri buradan onayla** ile kapatabilirsin.
-  - Pet hiçbir izni kendisi vermez. Tıklamazsan yaklaşık 2 dakika sonra kart kapanır ve izin her zamanki gibi Claude'da sorulur. Pet kapalıysa hiçbir şey beklemez.
-  - **Oturum boyunca**, yalnızca Claude Code'un o istek için önerdiği izin kuralını kullanır ve onu sadece bu oturum için ekler. Ayar dosyalarına hiçbir şey yazılmaz. "Tüm izinleri atla" gibi modlara geçiş önerileri yok sayılır.
-  - Ekran kontrolü gibi Claude uygulamasının kendi onay kartıyla sorduğu izinler pet'e gelmez, yalnızca Claude'da onaylanır.
-  - Cevap, yalnızca o isteği bekleyen hook'un okuduğu, rastgele adlı ve sadece senin okuyabildiğin bir dosyayla iletilir.
-- **Türkçe ve İngilizce.** Menüdeki **Dil / Language** ayarı **Otomatik**'teyken her kart, o oturumda Claude hangi dilde cevap veriyorsa o dilde yazılır. İstersen hep Türkçe ya da hep İngilizce yapabilirsin. Claude'un kendi İngilizce uyarıları (izin istekleri gibi) Türkçe kartlarda Türkçeye çevrilir.
-- **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
-- **Gece ve gündüz modu.**
-- **Kendi kendine yaşar.** Boşta dururken göz kırpar, etrafına bakar, yürür, el sallar, dans eder, şarkı söyler, düşünür (`?`) ve parıldar. Fareyi gözleriyle takip eder.
-- **Numaraları var.** Bilgisayarını çıkarıp kod yazar, halter kaldırır, pipetle meyve suyu içer, kulaklıkla müzik dinler, kahve içer, pizza yer. Bunları kendi kafasına göre yapar. Menüdeki **Numaralar** listesinden istediğini sen de yaptırabilirsin. Kendi kendine yapmasını istemezsen aynı menüden kapatabilirsin.
-- **Başını okşa.** Fareyi başının üstünde gezdirince yanakları pembeleşir, kalpler çıkar.
-- **Tepki verir.** Bir oturum bitince konfetiyle parti yapar. Bir soru seni beklerken başının üstünde `!` çıkar ve sana el sallar. Uzun süre bir şey olmazsa uyur (`z z`), dokununca gerinerek uyanır.
-- **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır. Taşırken bacaklarını sallar. Boyutu küçük, orta ya da büyük seçebilirsin.
-- **`⌃⌥⌘P`** ile gizle ya da göster. Menü çubuğunda da bir simgesi var.
-- **İzin gerekmez, internet kullanmaz.** Erişilebilirlik ya da ekran kaydı izni istemez, hiçbir yere veri göndermez. Kartlara yazılan metinlerdeki anahtar ve şifreye benzeyen her şey gizlenir.
+## Features
 
-## Kurulum
+- **The right name for every session.** Uses the name you gave it with `/rename`, otherwise Claude's own auto-title, otherwise the project folder.
+- **Shows the question on the card.** When Claude asks you to pick an option, the question and its choices appear on the card, so you know whether it's worth switching windows.
+- **Knows "done" from "waiting for you".** If Claude ends its turn with a question, the card says it's waiting for you and shows the question instead of saying "done". No card while work is still running in the background.
+- **Summaries.** Optionally, the card sums up what the session did in 3 or 6 bullet points.
+- **Click to jump to the session.** Brings the right tab forward in Terminal.app and iTerm2, and opens the Claude desktop app for sessions running there.
+- **Cards stack.** Four sessions finishing at once means four separate cards. A card stays while your mouse is over it.
+- **Six personalities:** Direct, Kind, Hype, Chill, Butler and Gremlin.
+- **Approve permissions from the pet.** When Claude asks for permission (to run a command, for example), the pet shows a card with the command and four buttons: **Allow**, **Allow for session**, **Deny** and **Ask in Claude**. Turn it off from the menu with **İzinleri buradan onayla**.
+  - The pet never approves anything by itself. If you don't click, the card closes after about 2 minutes and Claude asks you in its own dialog as usual. If the pet isn't running, nothing waits at all.
+  - **Allow for session** only reuses the permission rule Claude Code itself suggested for that request, and only for the current session. Nothing is written to your settings files. Suggestions to switch to modes such as "bypass permissions" are ignored.
+  - Permissions that the Claude app asks for on its own approval card, such as screen control, never go to the pet. They are approved in Claude only.
+  - Your answer is passed through a randomly named file that only you can read and that only the waiting hook reads.
+- **Turkish and English.** With **Dil / Language** set to **Otomatik** (automatic), each card is written in whatever language Claude is answering in for that session. You can also pin it to Turkish or English. On Turkish cards, Claude's own English notices (like permission requests) are translated.
+- **Sounds:** the 14 built-in macOS sounds, or your own files dropped into `~/.claude/pet/sounds`. Pick separate sounds for "done" and "question".
+- **Night and day themes.**
+- **It has a life of its own.** While idle it blinks, looks around, walks, waves, dances, sings, thinks (`?`) and sparkles. Its eyes follow your mouse.
+- **Tricks.** It pulls out a laptop and codes, lifts weights, sips juice through a straw, listens to music on headphones, drinks coffee and eats pizza, all on its own. You can also ask for any trick from the **Numaralar** (tricks) menu, or turn the idle tricks off there.
+- **Head pats.** Move your mouse over its head and it blushes and hearts float up.
+- **Reactions.** It throws a confetti party with a party hat when a session finishes. When a question is waiting, a `!` appears over its head and it waves at you. If nothing happens for a while it falls asleep (`z z`) and stretches when you wake it.
+- **Drag and drop.** Put it anywhere; its spot is remembered. Its legs wiggle while you carry it. Small, medium or large size.
+- **`⌃⌥⌘P`** hides or shows it. It also has a menu bar icon.
+- **No permissions, no network.** It needs no Accessibility or Screen Recording access and sends nothing anywhere. Anything that looks like a key or password is masked before it reaches a card.
 
-macOS 13 veya üstü. Gereken tek şey Xcode Command Line Tools (`xcode-select --install`) ve `jq`. İkisi de çoğu Mac'te zaten vardır.
+The app's menus are in Turkish.
+
+## Install
+
+macOS 13 or later. All you need are the Xcode Command Line Tools (`xcode-select --install`) and `jq`, which most Macs already have.
 
 ```bash
 git clone https://github.com/PokerFaceErza/session-pet.git
@@ -40,51 +45,51 @@ cd session-pet
 ./install.sh
 ```
 
-Kurulum şunları yapar:
+The installer:
 
-1. Uygulamayı derler ve `~/Applications/Session Pet.app` olarak kopyalar.
-2. Hook script'ini `~/.claude/hooks/session-pet-hook.py` olarak kopyalar.
-3. `~/.claude/settings.json` dosyasına `Stop`, `Notification`, `SessionEnd`, `PreToolUse` ve `PermissionRequest` hook'larını ekler. Dosya önce yedeklenir, mevcut hook'larına dokunulmaz.
-4. Girişte otomatik başlatmayı açar ve karakteri başlatır.
+1. Builds the app and copies it to `~/Applications/Session Pet.app`.
+2. Copies the hook script to `~/.claude/hooks/session-pet-hook.py`.
+3. Adds `Stop`, `Notification`, `PreToolUse` and `PermissionRequest` hooks to `~/.claude/settings.json`. The file is backed up first, and your existing hooks are left alone.
+4. Turns on launch at login and starts the pet.
 
-Karakter ekranın sağ kenarında belirir. Üzerine tıkla, menüden **Test balonu**'nu seç.
+The pet appears on the right edge of your screen. Click it and choose **Test balonu** (test card) from the menu.
 
-Kaldırmak için:
+To uninstall:
 
 ```bash
 ./uninstall.sh
 ```
 
-## Nasıl çalışır
+## How it works
 
 ```
-Claude Code olayı (Stop / Notification / SessionEnd / PreToolUse)
+Claude Code event (Stop / Notification / PreToolUse / PermissionRequest)
         │
         ▼
 ~/.claude/hooks/session-pet-hook.py
-        │  oturum adını ~/.claude/sessions/<pid>.json içinden bulur
-        │  özet ve soruyu konuşma kaydından çıkarır, gizli bilgileri siler
+        │  finds the session name in ~/.claude/sessions/<pid>.json
+        │  pulls the summary or question from the transcript, masks secrets
         ▼
-~/.claude/pet/inbox.jsonl          ← her olay için tek bir JSON satırı
+~/.claude/pet/inbox.jsonl          ← one JSON line per event
         │
         ▼
-Session Pet.app                    ← dosyayı izler, kartı gösterir
+Session Pet.app                    ← watches the file and shows the card
 ```
 
-Hook ve uygulama arasında soket ya da port yok, sadece bir dosya var. Uygulama kapalıyken gelen olaylar zararsızca dosyada kalır. Hook her zaman 0 koduyla çıkar, yani Claude'u asla yavaşlatmaz ya da durdurmaz.
+There is no socket or port between the hook and the app, just a file. Events that arrive while the app is closed simply stay in the file. The hook always exits with code 0, so it never slows Claude down or stops it.
 
-## Dosyalar
+## Files
 
 ```
-Sources/main.swift            uygulama: kartlar, menü, olay takibi
-Sources/Pet.swift             karakter: çizim, ifadeler, animasyonlar
-hooks/session-pet-hook.py     Claude Code hook köprüsü
-build.sh                      .app paketini derler
+Sources/main.swift            the app: cards, menu, event handling
+Sources/Pet.swift             the pet: drawing, expressions, animations
+hooks/session-pet-hook.py     the Claude Code hook bridge
+build.sh                      builds the .app bundle
 install.sh / uninstall.sh
 ```
 
-## Teşekkür
+## Credits
 
-Fikir [mattypark/claudeaiagentreminderguy](https://github.com/mattypark/claudeaiagentreminderguy) projesinden geliyor. Bu sürüm Hammerspoon yerine tek parça yerel bir Mac uygulaması olarak sıfırdan yazıldı. Karakter, Claude Code'un piksel maskotundan esinlenip kodla çizildi; görsel dosyası kullanılmıyor.
+The idea comes from [mattypark/claudeaiagentreminderguy](https://github.com/mattypark/claudeaiagentreminderguy). This version was written from scratch as a single native Mac app instead of a Hammerspoon script. The pet is inspired by Claude Code's pixel mascot and drawn in code; no image files are used.
 
-Bu, Anthropic'in resmi bir projesi değildir.
+This is not an official Anthropic project.
