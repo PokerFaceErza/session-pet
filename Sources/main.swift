@@ -1,7 +1,7 @@
 // Session Pet — a little pixel friend that tells you when a Claude Code session
 // finishes, asks you something, or is waiting on you.
 //
-// One file, AppKit only. No network, no Accessibility permission.
+// AppKit only. No network, no Accessibility permission.
 // The hook script appends JSON lines to ~/.claude/pet/inbox.jsonl; we tail it.
 
 import AppKit
@@ -10,7 +10,9 @@ import Carbon.HIToolbox
 // MARK: - Paths
 
 let fm = FileManager.default
-let home = fm.homeDirectoryForCurrentUser
+/// Tests point this at a scratch folder so they never touch the real ~/.claude.
+let home = ProcessInfo.processInfo.environment["SESSIONPET_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    ?? fm.homeDirectoryForCurrentUser
 let petDir = home.appendingPathComponent(".claude/pet", isDirectory: true)
 let inboxURL = petDir.appendingPathComponent("inbox.jsonl")
 let soundsDir = petDir.appendingPathComponent("sounds", isDirectory: true)
@@ -57,7 +59,33 @@ enum Prefs {
         get { CGFloat(d.object(forKey: "petScale") as? Double ?? 3) }
         set { d.set(Double(newValue), forKey: "petScale") }
     }
-    /// let him pick tricks on his own (laptop, weights, juice…) when idle
+    private static func flag(_ key: String) -> Bool { d.object(forKey: key) as? Bool ?? true }
+    /// act out what the running session is doing
+    static var mimic: Bool { get { flag("mimic") } set { d.set(newValue, forKey: "mimic") } }
+    /// walk along the screen and climb windows
+    static var roam: Bool { get { flag("roam") } set { d.set(newValue, forKey: "roam") } }
+    /// a little one per session when several run at once
+    static var minis: Bool { get { flag("minis") } set { d.set(newValue, forKey: "minis") } }
+    /// greet and answer clicks
+    static var talk: Bool { get { flag("talk") } set { d.set(newValue, forKey: "talk") } }
+    /// evening summary card
+    static var daily: Bool { get { flag("daily") } set { d.set(newValue, forKey: "daily") } }
+    /// minutes of unbroken work before a break reminder, 0 = off
+    static var breakAfter: Int {
+        get { d.object(forKey: "breakAfter") as? Int ?? 50 }
+        set { d.set(newValue, forKey: "breakAfter") }
+    }
+    /// "auto" (by season) or an Outfit's name
+    static var outfit: String {
+        get { d.string(forKey: "outfit") ?? "auto" }
+        set { d.set(newValue, forKey: "outfit") }
+    }
+    /// remembers one-a-day things: "greeted", "summarised", "newYear"
+    static func once(_ what: String, _ stamp: String) -> Bool {
+        if d.string(forKey: "last-" + what) == stamp { return false }
+        d.set(stamp, forKey: "last-" + what)
+        return true
+    }
     /// card language: "auto" (follow the session), "tr" or "en"
     static var language: String {
         get { d.string(forKey: "language") ?? "auto" }
@@ -68,6 +96,7 @@ enum Prefs {
         get { d.object(forKey: "approveHere") as? Bool ?? true }
         set { d.set(newValue, forKey: "approveHere") }
     }
+    /// let him pick tricks on his own (laptop, weights, juice…) when idle
     static var autoTricks: Bool {
         get { d.object(forKey: "autoTricks") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoTricks") }
@@ -404,7 +433,9 @@ final class CardView: NSView {
         let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         let lang = event.cardLang
         let isPerm = event.kind == "perm"
-        add(isPerm ? Voices.permLine(event.tool, lang: lang) : Voices.line(event.kind, lang: lang),
+        let isSummary = event.kind == "summary"
+        add(isPerm ? Voices.permLine(event.tool, lang: lang)
+            : isSummary ? event.hint : Voices.line(event.kind, lang: lang),
             [.font: mono, .foregroundColor: theme.fg])
         if isPerm, let what = event.points.first, !what.isEmpty {
             let code = NSMutableParagraphStyle()
@@ -413,7 +444,7 @@ final class CardView: NSView {
             add("\n" + what, [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
                                .foregroundColor: theme.accent, .paragraphStyle: code])
         }
-        if !event.hint.isEmpty {
+        if !event.hint.isEmpty && !isSummary {
             let isQuestion = event.kind == "ask"
             let text = event.kind == "done" ? "“\(event.hint)”"
                      : event.kind == "idle" ? Voices.notice(event.hint, lang: lang) : event.hint
@@ -424,7 +455,7 @@ final class CardView: NSView {
         }
         let shown: [String]
         switch event.kind {
-        case "ask": shown = event.points
+        case "ask", "summary": shown = event.points
         case "done": shown = detail == 0 ? [] : Array(event.points.prefix(detail == 1 ? 3 : 6))
         default: shown = []
         }
@@ -437,7 +468,8 @@ final class CardView: NSView {
         }
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         let footer = NSMutableParagraphStyle(); footer.paragraphSpacingBefore = 7
-        add("\n\(Voices.footer(lang: lang)) · \(f.string(from: Date(timeIntervalSince1970: event.ts)))",
+        let foot = isSummary ? (lang == "en" ? "click → close" : "tıkla → kapat") : Voices.footer(lang: lang)
+        add("\n\(foot) · \(f.string(from: Date(timeIntervalSince1970: event.ts)))",
             [.font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular),
              .foregroundColor: theme.dim, .paragraphStyle: footer])
         body = b
@@ -560,6 +592,7 @@ final class Card {
         switch event.kind {
         case "perm": return max(3, event.expires - Date().timeIntervalSince1970)
         case "ask", "idle": return 30
+        case "summary": return 45
         case "end": return 6
         default: return view.frame.height > 120 ? 14 : 9
         }
@@ -801,8 +834,112 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastSeen: [String: Double] = [:]
     var hotKey: EventHotKeyRef?
     var heartbeatTimer: Timer?
+    var watcher: SessionWatcher!
+    var roamer: Roamer!
+    let minis = MiniRow()
+    let speech = Speech()
+    let stats = Stats()
+    var breaks = BreakTimer()
+    var live: [LiveSession] = []
+    var lastLive = Date()
+    var errorCount: [String: Int] = [:]
+    var lastStumble = Date.distantPast
+    var lastLang = "tr"
+    var lifeTimer: Timer?
 
-    func applicationWillTerminate(_ n: Notification) { try? fm.removeItem(at: aliveURL) }
+    func applicationWillTerminate(_ n: Notification) {
+        try? fm.removeItem(at: aliveURL)
+        stats.save()
+    }
+
+    // MARK: company
+
+    var lang: String { Prefs.language == "auto" ? lastLang : Prefs.language }
+
+    func say(_ text: String, seconds: Double? = nil) {
+        guard !Prefs.hidden else { return }
+        speech.say(text, over: petScreenRect, seconds: seconds)
+    }
+
+    /// A plain click on him.
+    func chat() {
+        pet.react("tap")
+        guard Prefs.talk, stack.cards.isEmpty else { return }
+        say(Chat.line(lang: lang, stats: stats.today, live: live, outfit: pet.outfit))
+    }
+
+    /// Fresh news about the running sessions, about once a second.
+    func liveUpdate(_ now: [LiveSession]) {
+        let elapsed = min(5, Date().timeIntervalSince(lastLive))
+        lastLive = Date()
+        stats.addWork(now, seconds: elapsed)
+        live = now
+
+        let newest = now.max { $0.lastStep < $1.lastStep }
+        pet.work = Prefs.mimic ? newest?.work : nil
+        for s in now {
+            if let before = errorCount[s.id], s.errors > before, Prefs.mimic,
+               Date().timeIntervalSince(lastStumble) > 20 {
+                lastStumble = Date()
+                pet.stumble()
+            }
+            errorCount[s.id] = s.errors
+        }
+        errorCount = errorCount.filter { e in now.contains { $0.id == e.key } }
+        minis.lang = lang
+        if !Prefs.hidden { minis.update(now, petScale: Prefs.petScale) }
+    }
+
+    /// Slow clock (every 15 s): outfits, greetings, breaks, the evening summary.
+    func life() {
+        pet.outfit = .current
+        stats.save()
+        let now = Date(), idle = BreakTimer.idle
+        let due = breaks.check(now: now, idle: idle, limit: Prefs.breakAfter)
+        guard !Prefs.hidden, idle < 60, stack.cards.isEmpty, !speech.visible, !pet.dragging else { return }
+
+        let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        let today = Stats.key(now)
+        if c.month == 1, c.day == 1, Prefs.once("newYear", "\(c.year!)") {
+            _ = Prefs.once("greeted", today)
+            pet.perform(.party)
+            say(lang == "en" ? "Happy New Year! 🎉" : "Mutlu yıllar! 🎉", seconds: 8)
+        } else if Prefs.talk, c.hour! >= 5, Prefs.once("greeted", today) {
+            var text = Chat.greeting(c.hour!, lang)
+            if let y = stats.day(now.addingTimeInterval(-86400)), y.tasks > 0 {
+                text += lang == "en" ? " We finished \(y.tasks) tasks yesterday." : " Dün \(y.tasks) iş bitirmiştik."
+            }
+            pet.perform(.wave)
+            say(text, seconds: 7)
+        } else if Prefs.daily, c.hour! >= 21, stats.today.tasks > 0, Prefs.once("summarised", today) {
+            showSummary()
+        } else if let minutes = due {
+            breaks.restart(now: now)
+            remindBreak(minutes)
+        }
+    }
+
+    func remindBreak(_ minutes: Int) {
+        if pet.work == nil { pet.perform([.stretch, .juice].randomElement()!) }
+        say(Chat.breakLine(minutes, lang), seconds: 14)
+    }
+
+    func showSummary() {
+        speech.hide()
+        stack.push(stats.summary(lang: lang))
+        pet.perform(.love)
+    }
+
+    /// Everything that hangs around him moves along.
+    func petMoved() {
+        if !stack.cards.isEmpty { stack.layout(newest: nil) }
+        if speech.visible { speech.follow(petScreenRect) }
+    }
+
+    func setRoam(_ on: Bool) {
+        Prefs.roam = on
+        if on { roamer.drop() } else { roamer.hold() }
+    }
 
     // MARK: permission requests
 
@@ -851,21 +988,46 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.scale = Prefs.petScale
         pet.autoresizingMask = [.width, .height]
         petWindow.contentView = pet
-        pet.onClick = { [weak self] in self?.showPetMenu() }
+        pet.outfit = .current
+        pet.onClick = { [weak self] in self?.chat() }
+        pet.onMenu = { [weak self] in self?.speech.hide(); self?.showPetMenu() }
         pet.onMoved = { [weak self] done in
             guard let self else { return }
-            self.stack.layout(newest: nil)
-            if done { Prefs.origin = self.petWindow.frame.origin }
+            self.petMoved()
+            if done {
+                Prefs.origin = self.petWindow.frame.origin
+                if Prefs.roam { self.roamer.drop() }
+            }
         }
+        roamer = Roamer(window: petWindow, pet: pet)
+        roamer.mayWander = { [weak self] in
+            guard let self else { return false }
+            return self.pet.idle && self.stack.cards.isEmpty && !self.speech.visible
+        }
+        roamer.onMove = { [weak self] in self?.petMoved() }
+        roamer.onRest = { [weak self] in
+            guard let self else { return }
+            Prefs.origin = self.petWindow.frame.origin
+        }
+        pet.onStroll = { [weak self] in
+            guard let self, Prefs.roam else { return false }
+            self.roamer.stroll()
+            return true
+        }
+        minis.onOpen = { focus($0.event) }
         if !Prefs.hidden { petWindow.orderFrontRegardless() }
 
         stack.anchor = { [weak self] in
             guard let self else { return .zero }
-            if !Prefs.hidden { return self.petScreenRect }
+            if !Prefs.hidden {
+                var r = self.petScreenRect
+                r.origin.y += self.minis.height      // the little ones stand there
+                return r
+            }
             let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
             return NSRect(x: vf.maxX - 10, y: vf.minY + 10, width: 1, height: 1)
         }
-        stack.onOpen = { focus($0) }
+        stack.onOpen = { if $0.kind != "summary" { focus($0) } }
         stack.onButton = { [weak self] e, decision in self?.answer(e, decision) }
         cleanReplies()
         heartbeat()
@@ -882,11 +1044,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
             guard let self, !Prefs.hidden else { return }
             self.pet.tick(dt: 1.0 / 24.0)
+            if Prefs.roam { self.roamer.tick(dt: 1.0 / 24.0) }
+            self.minis.tick(pet: self.petScreenRect)
             // let clicks through the transparent space around him
             let catchMouse = self.pet.hovering || self.pet.dragging
             if self.petWindow.ignoresMouseEvents == catchMouse { self.petWindow.ignoresMouseEvents = !catchMouse }
         }
         tickTimer?.tolerance = 0.01
+        watcher = SessionWatcher { [weak self] in self?.liveUpdate($0) }
+        lifeTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.life() }
         registerHotKey()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -894,6 +1060,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !self.onScreen(self.petWindow.frame) {
                 self.petWindow.setFrameOrigin(self.defaultOrigin(self.petWindow.frame.size))
             }
+            if Prefs.roam { self.roamer.drop() }
             self.stack.layout(newest: nil)
         }
     }
@@ -936,6 +1103,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func handle(_ e: PetEvent) {
         let now = Date().timeIntervalSince1970
+        if !e.lang.isEmpty { lastLang = e.lang }
         if e.kind == "perm-done" { stack.remove(permId: e.permId); return }
         if e.kind == "perm" {
             guard Prefs.approveHere, e.expires > now else { return }
@@ -959,10 +1127,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             recent.insert(e, at: 0)
             if recent.count > 8 { recent.removeLast(recent.count - 8) }
         }
+        stats.note(e)
         show(e)
     }
 
     func show(_ e: PetEvent, sound: Bool = true) {
+        speech.hide()
         stack.push(e)
         pet.react(e.kind)
         if sound && !Prefs.muted && e.kind != "end" && e.kind != "perm-done" {
@@ -974,7 +1144,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func toggleHidden() {
         Prefs.hidden.toggle()
-        if Prefs.hidden { petWindow.orderOut(nil) } else { petWindow.orderFrontRegardless() }
+        if Prefs.hidden { petWindow.orderOut(nil); minis.hide(); speech.hide() }
+        else { petWindow.orderFrontRegardless() }
         stack.layout(newest: nil)
     }
 
@@ -1038,6 +1209,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ? [{ let i = NSMenuItem(title: "Henüz oturum yok", action: nil, keyEquivalent: ""); i.isEnabled = false; return i }()]
             : recent.map { e in ActionItem("\(e.session)  ·  \(self.ago(e.ts))") { focus(e) } }
         m.addItem(submenu("Son oturumlar", recentItems))
+        if !live.isEmpty {
+            m.addItem(submenu("Şu an çalışanlar (\(live.count))", live.map { s in
+                ActionItem("\(s.name)  ·  \(s.work.label("tr"))") { focus(s.event) }
+            }))
+        }
+        m.addItem(ActionItem("Bugünün özeti") { [weak self] in self?.showSummary() })
         m.addItem(.separator())
 
         m.addItem(ActionItem(Prefs.hidden ? "Evcil hayvanı göster" : "Evcil hayvanı gizle",
@@ -1097,6 +1274,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(submenu("Boyut", sizes.map { (t, v) in
             ActionItem(t, checked: Prefs.petScale == v) { [weak self] in self?.applyScale(v) }
         }))
+        var clothes: [NSMenuItem] = [
+            ActionItem("Otomatik (mevsime göre)", checked: Prefs.outfit == "auto") { [weak self] in
+                Prefs.outfit = "auto"; self?.pet.outfit = .current
+            },
+            .separator(),
+        ]
+        clothes += Outfit.allCases.map { o in
+            ActionItem(o.label, checked: Prefs.outfit == o.rawValue) { [weak self] in
+                Prefs.outfit = o.rawValue; self?.pet.outfit = .current
+            }
+        }
+        m.addItem(submenu("Kıyafet", clothes))
+
+        let breakChoices = [("Kapalı", 0), ("25 dakikada bir", 25), ("50 dakikada bir", 50), ("90 dakikada bir", 90)]
+        m.addItem(submenu("Davranış", [
+            ActionItem("Claude ne yapıyorsa onu yapsın", checked: Prefs.mimic) { Prefs.mimic.toggle() },
+            ActionItem("Ekranda gezsin, pencerelere tırmansın", checked: Prefs.roam) { [weak self] in self?.setRoam(!Prefs.roam) },
+            ActionItem("Her oturuma bir mini pet", checked: Prefs.minis) { Prefs.minis.toggle() },
+            ActionItem("Tıklayınca konuşsun", checked: Prefs.talk) { Prefs.talk.toggle() },
+            ActionItem("Akşam günün özetini göstersin", checked: Prefs.daily) { Prefs.daily.toggle() },
+            .separator(),
+            submenu("Mola hatırlatması", breakChoices.map { (t, v) in
+                ActionItem(t, checked: Prefs.breakAfter == v) { Prefs.breakAfter = v }
+            }),
+        ]))
         m.addItem(ActionItem(Prefs.night ? "Gündüz moduna geç" : "Gece moduna geç") { [weak self] in
             Prefs.night.toggle()
             self?.show(.sample("done"), sound: false)
@@ -1115,14 +1317,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ActionItem("Oturum bitti") { [weak self] in self?.show(.sample("done")) },
             ActionItem("Soru soruyor") { [weak self] in self?.show(.sample("ask")) },
             ActionItem("Seni bekliyor") { [weak self] in self?.show(.sample("idle")) },
-            ActionItem("Oturum kapandı") { [weak self] in self?.show(.sample("end")) },
             ActionItem("İzin istiyor (deneme)") { [weak self] in self?.show(.sample("perm")) },
+            ActionItem("Mola hatırlatması") { [weak self] in self?.remindBreak(max(25, Prefs.breakAfter)) },
         ]))
         m.addItem(ActionItem("Tüm kartları kapat") { [weak self] in self?.stack.clear() })
         m.addItem(ActionItem("Konumu sıfırla") { [weak self] in
             guard let self else { return }
             Prefs.origin = nil
             self.petWindow.setFrameOrigin(self.defaultOrigin(self.petWindow.frame.size))
+            if Prefs.roam { self.roamer.drop() }
             self.stack.layout(newest: nil)
         })
         m.addItem(ActionItem("Girişte otomatik başlat", checked: loginEnabled) { [weak self] in
@@ -1139,6 +1342,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 func snapshot(to path: String) {
     let samples: [(PetEvent, Int)] = [(.sample("done"), 0), (.sample("done"), 1), (.sample("ask"), 0), (.sample("perm"), 0)]
     var views: [NSView] = []
+    let savedNight = Prefs.d.object(forKey: "night")
     for (night, lang) in [(true, "tr"), (false, "en")] {
         Prefs.d.set(night, forKey: "night")
         for (e, detail) in samples {
@@ -1147,7 +1351,7 @@ func snapshot(to path: String) {
             views.append(CardView(event: ev, detail: detail, theme: Theme.current))
         }
     }
-    Prefs.d.removeObject(forKey: "night")
+    if let savedNight { Prefs.d.set(savedNight, forKey: "night") } else { Prefs.d.removeObject(forKey: "night") }
     let gallery = PoseGallery()
     let gap: CGFloat = 16
     let colW: CGFloat = 450
@@ -1183,6 +1387,11 @@ if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
     snapshot(to: args[i + 1])
     exit(0)
 }
+if let i = args.firstIndex(of: "--snapshot-extras"), i + 1 < args.count {
+    extrasSnapshot(to: args[i + 1])
+    exit(0)
+}
+if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
 app.setActivationPolicy(.accessory)
 let delegate = App()
 App.shared = delegate

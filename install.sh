@@ -80,4 +80,4 @@ echo "launch at login: on"
 open -g "$APP"
 echo
 echo "Done. The pet is on the right edge of your screen."
-echo "Click him for the menu (Test balonu fires a sample card). Ctrl+Opt+Cmd+P hides/shows him."
+echo "Right-click him for the menu (Test balonu fires a sample card). Ctrl+Opt+Cmd+P hides/shows him."

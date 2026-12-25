@@ -8,6 +8,8 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 
 ![Kartlar ve karakter](docs/preview.png)
 
+![Günlük özet, mini petler ve konuşma balonları](docs/extras.png)
+
 ## Özellikler
 
 - **Her oturuma doğru isim.** `/rename` ile verdiğin adı, yoksa Claude'un otomatik başlığını, o da yoksa proje klasörünün adını kullanır.
@@ -25,13 +27,20 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Türkçe ve İngilizce.** Menüdeki **Dil / Language** ayarı **Otomatik**'teyken her kart, o oturumda Claude hangi dilde cevap veriyorsa o dilde yazılır. İstersen hep Türkçe ya da hep İngilizce yapabilirsin. Claude'un kendi İngilizce uyarıları (izin istekleri gibi) Türkçe kartlarda Türkçeye çevrilir.
 - **Sesler:** macOS'un 14 sistem sesi, ya da `~/.claude/pet/sounds` klasörüne bıraktığın kendi seslerin. Bitti ve soru için ayrı ses seçebilirsin.
 - **Gece ve gündüz modu.**
+- **Claude ne yapıyorsa onu yapar.** Bir oturum çalışırken pet onu canlandırır: Claude dosya okurken gözlük takıp kitap okur, komut çalıştırırken laptopta yazar, kod yazarken baret takıp çekiç sallar, internette ararken dürbünle bakar, düşünürken düşünce balonu çıkar. Bir adım hata verirse gözleri ✕ olur ve yıldızlar görür.
+- **Her oturuma bir mini pet.** Aynı anda iki ya da daha fazla oturum çalışınca her biri için küçük bir pet dizilir. Renkleri, projenin [claude-statusline](https://github.com/PokerFaceErza/claude-statusline)'daki rengiyle aynıdır. Üzerine gelince adını görürsün, tıklayınca o oturuma gidersin.
+- **Gezer.** Ekranın altında yürür, pencerelerin yanından tırmanıp üst kenarına oturur. Pencereyi taşırsan onunla gider, kapatırsan aşağı düşer.
+- **Mevsimlik kıyafetler.** Aralıkta Noel Baba şapkası, yılbaşında parti şapkası, yaz günlerinde güneş gözlüğü, gece yarısından sonra pijama. İstersen **Kıyafet** menüsünden kendin seçersin.
+- **Konuşur.** Tıklayınca bir şey söyler, günde bir kez de selam verir.
+- **Mola hatırlatır.** 50 dakika aralıksız bilgisayar başında kalırsan su içmeni ya da gerinmeni önerir (menüden 25, 90 ya da kapalı).
+- **Akşam özeti.** 21:00'den sonra günün oturumlarını, biten işleri ve Claude'un ne kadar çalıştığını gösteren bir kart çıkar. Menüdeki **Bugünün özeti** ile istediğin an bakabilirsin.
 - **Kendi kendine yaşar.** Boşta dururken göz kırpar, etrafına bakar, yürür, el sallar, dans eder, şarkı söyler, düşünür (`?`) ve parıldar. Fareyi gözleriyle takip eder.
 - **Numaraları var.** Bilgisayarını çıkarıp kod yazar, halter kaldırır, pipetle meyve suyu içer, kulaklıkla müzik dinler, kahve içer, pizza yer. Bunları kendi kafasına göre yapar. Menüdeki **Numaralar** listesinden istediğini sen de yaptırabilirsin. Kendi kendine yapmasını istemezsen aynı menüden kapatabilirsin.
 - **Başını okşa.** Fareyi başının üstünde gezdirince yanakları pembeleşir, kalpler çıkar.
 - **Tepki verir.** Bir oturum bitince konfetiyle parti yapar. Bir soru seni beklerken başının üstünde `!` çıkar ve sana el sallar. Uzun süre bir şey olmazsa uyur (`z z`), dokununca gerinerek uyanır.
 - **Sürükle bırak.** Karakteri istediğin yere taşı, yeri hatırlanır. Taşırken bacaklarını sallar. Boyutu küçük, orta ya da büyük seçebilirsin.
 - **`⌃⌥⌘P`** ile gizle ya da göster. Menü çubuğunda da bir simgesi var.
-- **İzin gerekmez, internet kullanmaz.** Erişilebilirlik ya da ekran kaydı izni istemez, hiçbir yere veri göndermez. Kartlara yazılan metinlerdeki anahtar ve şifreye benzeyen her şey gizlenir.
+- **İzin gerekmez, internet kullanmaz.** Erişilebilirlik ya da ekran kaydı izni istemez, hiçbir yere veri göndermez. Claude'u canlandırmak için yalnızca son aracın adına ve hata verip vermediğine, pencerelerin de yalnızca konumuna bakar. Günlük sayılar `~/.claude/pet/stats.json` dosyasında kalır. Kartlara yazılan metinlerdeki anahtar ve şifreye benzeyen her şey gizlenir.
 
 ## Kurulum
 
@@ -50,7 +59,7 @@ Kurulum şunları yapar:
 3. `~/.claude/settings.json` dosyasına `Stop`, `Notification`, `PreToolUse` ve `PermissionRequest` hook'larını ekler. Dosya önce yedeklenir, mevcut hook'larına dokunulmaz.
 4. Girişte otomatik başlatmayı açar ve karakteri başlatır.
 
-Karakter ekranın sağ kenarında belirir. Üzerine tıkla, menüden **Test balonu**'nu seç.
+Karakter ekranın sağ tarafında belirir. **Tıklayınca** konuşur, **sağ tıklayınca** (ya da çift tıklayınca) menüsü açılır. Menüden **Test balonu**'nu seç. Yeni davranışları **Davranış** menüsünden tek tek kapatabilirsin.
 
 Kaldırmak için:
 
@@ -81,6 +90,11 @@ Hook ve uygulama arasında soket ya da port yok, sadece bir dosya var. Uygulama 
 ```
 Sources/main.swift            uygulama: kartlar, menü, olay takibi
 Sources/Pet.swift             karakter: çizim, ifadeler, animasyonlar
+Sources/Live.swift            çalışan oturumların o an ne yaptığı
+Sources/Roam.swift            yürüme, pencerelere tırmanma, düşme
+Sources/Minis.swift           her oturuma bir mini pet
+Sources/Extras.swift          kıyafetler, konuşma, mola, günlük özet
+Sources/SelfTest.swift        testler (`SessionPet --selftest`)
 hooks/session-pet-hook.py     Claude Code hook köprüsü
 build.sh                      .app paketini derler
 install.sh / uninstall.sh

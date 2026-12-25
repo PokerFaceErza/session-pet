@@ -8,6 +8,8 @@ If you run several Claude sessions at once, you no longer have to keep checking 
 
 ![Cards and the pet](docs/preview.png)
 
+![Daily summary, mini pets and speech bubbles](docs/extras.png)
+
 ## Features
 
 - **The right name for every session.** Uses the name you gave it with `/rename`, otherwise Claude's own auto-title, otherwise the project folder.
@@ -25,15 +27,22 @@ If you run several Claude sessions at once, you no longer have to keep checking 
 - **Turkish and English.** With **Dil / Language** set to **Otomatik** (automatic), each card is written in whatever language Claude is answering in for that session. You can also pin it to Turkish or English. On Turkish cards, Claude's own English notices (like permission requests) are translated.
 - **Sounds:** the 14 built-in macOS sounds, or your own files dropped into `~/.claude/pet/sounds`. Pick separate sounds for "done" and "question".
 - **Night and day themes.**
+- **Does what Claude is doing.** While a session works, the pet acts it out: glasses and a book when Claude reads files, a laptop when it runs a command, a hard hat and hammer when it writes code, binoculars when it searches the web, a thought bubble when it thinks. If a step fails, its eyes turn to ✕ and it sees stars.
+- **One mini pet per session.** When two or more sessions run at once, a little one lines up for each, in the same colours its project has in [claude-statusline](https://github.com/PokerFaceErza/claude-statusline). Hover for the name, click to jump there.
+- **Walks around.** It strolls along the bottom of the screen, climbs up the side of windows and sits on their top edge. Move the window and it rides along; close it and it drops down.
+- **Seasonal outfits.** Santa hat in December, party hat at New Year, sunglasses on summer days, pajamas after midnight. Or pick one from the **Kıyafet** (outfit) menu.
+- **Talks.** Click it and it says something, and it greets you once a day.
+- **Break reminders.** After 50 minutes at the computer without a pause it suggests some water or a stretch (25, 90 or off in the menu).
+- **Evening summary.** After 21:00 a card shows the day's sessions, finished tasks and how long Claude worked. **Bugünün özeti** in the menu shows it any time.
 - **It has a life of its own.** While idle it blinks, looks around, walks, waves, dances, sings, thinks (`?`) and sparkles. Its eyes follow your mouse.
 - **Tricks.** It pulls out a laptop and codes, lifts weights, sips juice through a straw, listens to music on headphones, drinks coffee and eats pizza, all on its own. You can also ask for any trick from the **Numaralar** (tricks) menu, or turn the idle tricks off there.
 - **Head pats.** Move your mouse over its head and it blushes and hearts float up.
 - **Reactions.** It throws a confetti party with a party hat when a session finishes. When a question is waiting, a `!` appears over its head and it waves at you. If nothing happens for a while it falls asleep (`z z`) and stretches when you wake it.
 - **Drag and drop.** Put it anywhere; its spot is remembered. Its legs wiggle while you carry it. Small, medium or large size.
 - **`⌃⌥⌘P`** hides or shows it. It also has a menu bar icon.
-- **No permissions, no network.** It needs no Accessibility or Screen Recording access and sends nothing anywhere. Anything that looks like a key or password is masked before it reaches a card.
+- **No permissions, no network.** It needs no Accessibility or Screen Recording access and sends nothing anywhere. To act out the work it reads only the name of the last tool and whether it failed; from windows it reads only their position. Daily counts stay in `~/.claude/pet/stats.json`. Anything that looks like a key or password is masked before it reaches a card.
 
-The app's menus are in Turkish.
+Click the pet to chat, **right-click** (or double-click) for the menu. The new behaviours can be switched off one by one under **Davranış** (behaviour). The app's menus are in Turkish.
 
 ## Install
 
@@ -52,7 +61,7 @@ The installer:
 3. Adds `Stop`, `Notification`, `PreToolUse` and `PermissionRequest` hooks to `~/.claude/settings.json`. The file is backed up first, and your existing hooks are left alone.
 4. Turns on launch at login and starts the pet.
 
-The pet appears on the right edge of your screen. Click it and choose **Test balonu** (test card) from the menu.
+The pet appears on the right edge of your screen. Right-click it and choose **Test balonu** (test card) from the menu.
 
 To uninstall:
 
@@ -83,6 +92,11 @@ There is no socket or port between the hook and the app, just a file. Events tha
 ```
 Sources/main.swift            the app: cards, menu, event handling
 Sources/Pet.swift             the pet: drawing, expressions, animations
+Sources/Live.swift            what the running sessions are doing right now
+Sources/Roam.swift            walking, climbing windows, falling
+Sources/Minis.swift           one little pet per session
+Sources/Extras.swift          outfits, talking, breaks, daily summary
+Sources/SelfTest.swift        checks (`SessionPet --selftest`)
 hooks/session-pet-hook.py     the Claude Code hook bridge
 build.sh                      builds the .app bundle
 install.sh / uninstall.sh
