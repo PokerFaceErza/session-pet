@@ -1023,6 +1023,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.roamer.stroll()
             return true
         }
+        pet.onJump = { [weak self] in
+            guard let self, Prefs.roam else { return false }
+            return self.roamer.jumpNow()
+        }
         pet.onHook = { [weak self] in
             guard let self, Prefs.roam else { return false }
             self.roamer.hookNow()

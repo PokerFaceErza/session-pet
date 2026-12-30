@@ -23,7 +23,7 @@ struct Pose {
     var prop = Prop.none
     var outfit = Outfit.none
     var glasses = false          // round reading glasses
-    var hero = 0                 // 0 = off, 1… = mask on, cape in flutter frame n
+    var hero: HeroLook?          // in his suit
 
     /// Acting out what a session is doing; `t` is any running clock in seconds.
     static func working(_ w: Work, _ t: Double) -> Pose {
@@ -86,14 +86,10 @@ enum Sprite {
                    width: CGFloat(w) * s, height: CGFloat(h) * s).fill()
         }
         let q = pose.squash
-
-        if pose.hero > 0 {                        // cape, behind everything
-            let cloth = rgb(0.16, 0.17, 0.36), fold = rgb(0.24, 0.26, 0.50)
-            let f = (pose.hero - 1) % 3
-            px(3, 7, 18, 8, cloth)
-            px(2 - f % 2, 11, 20 + f % 2, 6, cloth)
-            for (i, x) in stride(from: 1, to: 23, by: 4).enumerated() { px(x, 17, 3, 2 + (i + f) % 3, cloth) }
-            for x in [2, 21] { px(x, 10, 1, 7, fold) }
+        if let hero = pose.hero {                 // in costume (the season's hat stays home)
+            drawHero(pose, hero, at: o, scale: s)
+            drawProp(pose.prop, look: 0, px)
+            return
         }
         // legs: four thin ones; walking lifts every other leg
         for (i, x) in [4, 8, 14, 18].enumerated() {
@@ -129,11 +125,6 @@ enum Sprite {
         }
         // eyes
         let lx = Int(pose.look.x), ly = Int(pose.look.y)
-        if pose.hero > 0 {                        // a mask with bright eyes, and the cape's collar
-            px(4, 5 + q, 16, 4, rgb(0.16, 0.17, 0.36))
-            px(4, 10 + q, 16, 1, rgb(0.24, 0.26, 0.50)); px(11, 10 + q, 2, 2, rgb(0.90, 0.68, 0.20))
-        }
-        let dark = pose.hero > 0 ? gray(1) : Sprite.dark
         for ex in [6, 16] {
             let x = ex + lx, y = 6 + q
             switch pose.eyes {
@@ -297,7 +288,7 @@ enum Sprite {
 // MARK: - Particles
 
 struct Particle {
-    enum Kind { case heart, zzz, confetti, sparkle, question, note, code, spark, sweat, steam, crumb }
+    enum Kind { case heart, zzz, confetti, sparkle, question, note, code, spark, dust, sweat, steam, crumb }
     var kind: Kind
     var x: CGFloat, y: CGFloat, vx: CGFloat, vy: CGFloat
     var life: Double
@@ -356,6 +347,10 @@ struct Particle {
             let u = max(2, s * 0.6)
             let c = NSColor(srgbRed: 0.55, green: 0.80, blue: 1.0, alpha: 1)
             px(0, 0, c, u); px(0, 1, c, u); px(-1, 1, c, u)
+        case .dust:                              // puffs grow and fade
+            let d = s * (1.2 + CGFloat(age) * 2.6)
+            NSColor(srgbRed: 0.80, green: 0.76, blue: 0.70, alpha: a * 0.75).setFill()
+            NSRect(x: x - d / 2, y: y, width: d, height: d).fill()
         case .spark:
             let u = max(1.5, s * 0.5)
             let c = NSColor(srgbRed: 1.0, green: 0.90, blue: 0.45, alpha: 1)
@@ -372,7 +367,7 @@ struct Particle {
 final class PetView: NSView {
     enum Action {
         case none, look, wave, hop, walk, think, dance, sparkle, love, party, stretch, sing
-        case laptop, lift, juice, music, coffee, pizza, nap, dizzy, hook
+        case laptop, lift, juice, music, coffee, pizza, nap, dizzy, hook, landing
     }
 
     /// What the walker (Roamer) is doing with him.
@@ -380,7 +375,7 @@ final class PetView: NSView {
 
     /// Everything he can be asked to do from the menu, in menu order.
     static let tricks: [(String, Action)] = [
-        ("Kanca at", .hook), ("Bilgisayarda kod yaz", .laptop), ("Ağırlık kaldır", .lift), ("Meyve suyu iç", .juice),
+        ("Kanca at", .hook), ("Süper kahraman inişi", .landing), ("Bilgisayarda kod yaz", .laptop), ("Ağırlık kaldır", .lift), ("Meyve suyu iç", .juice),
         ("Kulaklıkla müzik dinle", .music), ("Kahve iç", .coffee), ("Pizza ye", .pizza),
         ("Dans et", .dance), ("Şarkı söyle", .sing), ("Parti yap", .party), ("El salla", .wave),
         ("Düşün", .think), ("Parılda", .sparkle), ("Sevgi göster", .love), ("Etrafına bak", .look),
@@ -403,7 +398,7 @@ final class PetView: NSView {
             if work != nil {
                 if sleeping { wake() }
                 switch action {                   // drop whatever he was playing with
-                case .none, .party, .wave, .dizzy, .hop, .love, .stretch: break
+                case .none, .party, .wave, .dizzy, .hop, .love, .stretch, .landing: break
                 default: action = .none
                 }
             }
@@ -414,6 +409,7 @@ final class PetView: NSView {
     var onMenu: (() -> Void)?
     var onStroll: (() -> Bool)?
     var onHook: (() -> Bool)?
+    var onJump: (() -> Bool)?
     var onMoved: ((Bool) -> Void)?
 
     private(set) var hovering = false
@@ -524,13 +520,17 @@ final class PetView: NSView {
         start(.dizzy, 2.4)
     }
 
-    /// Touched down after a fall.
-    func land() { if action == .none { start(.hop, 0.4) } }
+    /// Back at his spot.
+    func arrive() { if action == .none { start(.hop, 0.4) } }
+
+    /// Touched down after a fall: knee, fist, dust.
+    func land() { if [.none, .look, .landing].contains(action) { start(.landing, HeroLook.landingTime) } }
 
     /// Menu → Numaralar: do this one right now.
     func perform(_ a: Action) {
         lastActivity = Date()
         if a == .walk, onStroll?() == true { sleeping = false; return }
+        if a == .landing, onJump?() == true { sleeping = false; return }
         if a == .hook {
             sleeping = false
             if onHook?() != true { start(.hop, 0.8) }      // roaming is switched off
@@ -545,7 +545,7 @@ final class PetView: NSView {
     /// Menu → "Rastgele numara".
     func trick() {
         if sleeping { wake(); return }
-        let picks = PetView.tricks.map { $0.1 }.filter { ![.nap, .look, .walk, .hook].contains($0) }
+        let picks = PetView.tricks.map { $0.1 }.filter { ![.nap, .look, .walk, .hook, .landing].contains($0) }
         perform(picks.randomElement()!)
     }
 
@@ -563,6 +563,13 @@ final class PetView: NSView {
         switch a {
         case .think:   particles.append(Particle(kind: .question, x: head.x + spriteSize.width * 0.3, y: head.y + 10, vx: 3, vy: 6, life: len))
         case .sparkle: burst(.sparkle, 5)
+        case .landing:
+            let r = spriteRect
+            for i in 0..<18 {                    // dust rolls out to both sides
+                let out: CGFloat = i % 2 == 0 ? 1 : -1
+                particles.append(Particle(kind: .dust, x: r.midX + out * .random(in: 4...20) * scale / 3, y: r.minY + .random(in: 0...4),
+                                          vx: out * .random(in: 25...95), vy: .random(in: 4...30), life: .random(in: 0.5...1.0)))
+            }
         case .love:    particles.append(Particle(kind: .heart, x: head.x, y: head.y + 6, vx: 0, vy: 22, life: 1.6))
         case .sing:    particles.append(Particle(kind: .note, x: head.x + spriteSize.width * 0.35, y: head.y, vx: 10, vy: 18, life: 1.6))
         case .walk:
@@ -593,6 +600,7 @@ final class PetView: NSView {
         case .coffee: return 6
         case .pizza: return 5
         case .dizzy: return 2.4
+        case .landing: return HeroLook.landingTime
         case .nap, .none, .hook: return 0
         }
     }
@@ -837,6 +845,10 @@ final class PetView: NSView {
             p.eyes = t < 0.8 ? .sleep : .wide
         case .dizzy:
             p = Pose.dizzy(t)
+        case .landing:
+            p = Pose()
+            p.hero = .landing(t)
+            p.look = CGPoint(x: 0, y: t < 0.95 ? -1 : 0)
         case .none:
             if let w = work { p = Pose.working(w, now.timeIntervalSince(workSince)) }
         case .hop:
@@ -857,19 +869,18 @@ final class PetView: NSView {
                 p = Pose()
                 p.arms = .waveUp
                 p.look = CGPoint(x: dir, y: -1)
-                p.hero = Int(phase * 3) % 2 + 1
+                p.hero = HeroLook(t: phase)
                 p.prop = .hookGun
             case .zip:
                 p = Pose()
                 p.arms = .waveUp
                 p.look = CGPoint(x: 0, y: -1)
                 p.step = Int(phase * 6) % 2 + 1
-                p.hero = Int(phase * 12) % 3 + 1
+                p.hero = HeroLook(cape: .trailing, t: phase)
                 p.prop = .hookGun
             case .fall:
                 p = Pose()
-                p.eyes = .wide; p.arms = .up
-                p.step = Int(phase * 9) % 2 + 1
+                p.hero = HeroLook(cape: .billowing, stance: .diving, t: phase)
             }
         }
         if hovering && work == nil && (action == .none || action == .look) { p.eyes = .happy; p.blush = true }
@@ -913,6 +924,7 @@ final class PetView: NSView {
         }
         Sprite.draw(currentPose(at: now), at: origin, scale: s)
         NSGraphicsContext.restoreGraphicsState()
+        if action == .landing { PetView.impact(at: NSPoint(x: r.midX, y: r.minY), t: now.timeIntervalSince(actionStart), scale: s) }
         if action == .dizzy { PetView.stars(around: NSPoint(x: r.midX, y: r.maxY + 1.5 * s), t: phase, scale: s) }
         if action == .none && roam == nil && !waiting && !sleeping && work == .thinking {
             PetView.thought(at: NSPoint(x: r.midX + r.width * 0.30, y: r.maxY + 5), t: phase)
@@ -932,6 +944,22 @@ final class PetView: NSView {
 }
 
 extension PetView {
+    /// A ring rushing out along the ground and a few cracks that fade away.
+    static func impact(at c: NSPoint, t: Double, scale s: CGFloat) {
+        if t < 0.35 {
+            let k = CGFloat(t / 0.35), w = (14 + 44 * k) * s / 1.6
+            let ring = NSBezierPath(ovalIn: NSRect(x: c.x - w / 2, y: c.y - 1.5 * s, width: w, height: 3 * s))
+            ring.lineWidth = max(1, s * 0.6 * (1 - k))
+            NSColor(white: 1, alpha: 0.75 * (1 - k)).setStroke(); ring.stroke()
+        }
+        if t < 1.6 {
+            NSColor(white: 0.08, alpha: CGFloat(min(0.7, 1.6 - t))).setFill()
+            for (x, y, w) in [(4, -1, 7), (9, -2, 5), (13, -1, 4), (-9, -1, 5), (-12, -2, 4), (1, -2, 3)] as [(CGFloat, CGFloat, CGFloat)] {
+                NSRect(x: c.x + x * s, y: c.y + y * s, width: w * s, height: max(1, s * 0.5)).fill()
+            }
+        }
+    }
+
     /// Three little stars circling his head.
     static func stars(around c: NSPoint, t: Double, scale s: CGFloat) {
         for i in 0..<3 {
@@ -998,10 +1026,13 @@ final class PoseGallery: NSView {
             ("yaz", pose { $0.outfit = .shades }, []),
             ("gece", pose { $0.outfit = .pajama; $0.eyes = .sleep }, []),
             ("oturum rengi", Pose.working(.typing, 0), []),
-            ("kancayla", pose { $0.prop = .hookGun; $0.arms = .waveUp; $0.hero = 2; $0.look = CGPoint(x: 0, y: -1) }, []),
+            ("kancayla", pose { $0.prop = .hookGun; $0.arms = .waveUp; $0.hero = HeroLook(cape: .trailing, t: 0.4); $0.look = CGPoint(x: 0, y: -1) }, []),
+            ("süzülüyor", pose { $0.hero = HeroLook(cape: .billowing, stance: .diving, t: 0.3) }, []),
+            ("kahraman inişi", pose { $0.hero = .landing(0.3) }, []),
+            ("ta-da!", pose { $0.hero = .landing(1.5) }, []),
             ("baş aşağı", pose { $0.step = 1; $0.look = CGPoint(x: 1, y: 0) }, []),
         ]
-        super.init(frame: NSRect(x: 0, y: 0, width: 9 * 140 + 20, height: 3 * 170))
+        super.init(frame: NSRect(x: 0, y: 0, width: 9 * 140 + 20, height: 4 * 170))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -1021,7 +1052,7 @@ final class PoseGallery: NSView {
         bounds.fill()
         for (i, (label, pose, parts)) in items.enumerated() {
             let ox = 20 + CGFloat(i % 9) * 140
-            let oy = CGFloat(2 - i / 9) * 170
+            let oy = CGFloat(3 - i / 9) * 170
             NSGraphicsContext.saveGraphicsState()
             let tr = NSAffineTransform(); tr.translateX(by: ox, yBy: oy); tr.concat()
             if label == "baş aşağı" {
@@ -1029,6 +1060,7 @@ final class PoseGallery: NSView {
             }
             Sprite.draw(pose, at: NSPoint(x: 10, y: 34), scale: scale, ramp: label == "oturum rengi" ? Ramp.all[2] : nil)
             if label == "kancayla" { RopeView.paint(from: NSPoint(x: 98, y: 134), to: NSPoint(x: 104, y: 172), slack: 0, spark: true, unit: 3) }
+            if label == "kahraman inişi" { PetView.impact(at: NSPoint(x: 58, y: 34), t: 0.2, scale: scale) }
             if label == "hata!" { PetView.stars(around: NSPoint(x: 58, y: 104), t: 0.3, scale: scale) }
             for p in parts { p.draw(scale: scale) }
             NSGraphicsContext.restoreGraphicsState()

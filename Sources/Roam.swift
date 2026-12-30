@@ -117,6 +117,16 @@ final class Roamer {
         if g == .home { leave() } else { wander(on: g) }
     }
 
+    /// Menu → "Süper kahraman inişi": jump from wherever he is. On the ground already → false.
+    func jumpNow() -> Bool {
+        guard case .rest(let g) = state else { return true }
+        if g == .floor { return false }
+        stops = 1
+        pet.away = true
+        drop()
+        return true
+    }
+
     /// Menu → "Kanca at": up to the top right now, or home when he already hangs there.
     func hookNow() {
         guard case .rest(let g) = state else { return }
@@ -197,7 +207,7 @@ final class Roamer {
                 pet.roam = .aim(g.anchor.x > feet.x + 30 ? 1 : g.anchor.x < feet.x - 30 ? -1 : 0)
             case .done:
                 rest(to)
-                if to == .home { pet.land() }
+                if to == .home { pet.arrive() }
             case .shoot, .latch, .pull:
                 pet.roam = g.stage == .pull ? .zip : .aim(0)
                 let from = pet.muzzle.offset(window.frame.origin)
