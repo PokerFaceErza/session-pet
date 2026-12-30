@@ -1,7 +1,7 @@
 // Getting around. He lives where he was put down (his home) and goes for a trip now
 // and then: along the bottom of the screen, up the side of open windows and along
-// their top edge, or by balloon to the top of the screen, where he walks upside
-// down under the menu bar. After a few stops the balloon takes him home again.
+// their top edge, or with his grappling hook to the top of the screen, where he
+// walks upside down under the menu bar. After a few stops the hook takes him home.
 //
 // Window positions come from the public window list. That needs no permission;
 // window titles and contents are never read.
@@ -14,7 +14,7 @@ final class Roamer {
         case rest(Ground)
         case walk(to: CGFloat, on: Ground, then: (() -> Void)?)
         case climb(CGWindowID, landing: CGFloat, lastFrame: NSRect)
-        case float(to: Ground, x: CGFloat)
+        case grapple(to: Ground, Grapple)
         case fall
     }
     private struct Win { let id: CGWindowID; let frame: NSRect }
@@ -33,6 +33,7 @@ final class Roamer {
     private var ticks = 0
     private var nextTrip = Date().addingTimeInterval(12)
     private var perchFrame: NSRect?
+    private let rope = RopeView()
     private var wins: [Win] = []
     /// Tests don't want to wait half a minute between walks.
     private static let eager = ProcessInfo.processInfo.environment["SESSIONPET_EAGER"] != nil
@@ -95,6 +96,7 @@ final class Roamer {
 
     /// Let go: come down to whatever is underneath.
     private func drop() {
+        rope.hide()
         pet.upsideDown = false
         wins = scan()
         vy = 0
@@ -115,13 +117,31 @@ final class Roamer {
         if g == .home { leave() } else { wander(on: g) }
     }
 
+    /// Menu → "Kanca at": up to the top right now, or home when he already hangs there.
+    func hookNow() {
+        guard case .rest(let g) = state else { return }
+        if g == .ceiling { goHome() } else { stops = 1; goUp() }
+    }
+
     func goHome() {
         stops = 0
         if case .rest(.home) = state { return }
-        state = .float(to: .home, x: homeFeet.x)
+        if case .grapple(.home, _) = state { return }
+        shoot(to: .home, at: homeFeet)
+    }
+
+    /// The hook goes to the top of the screen above the goal; the rope does the rest.
+    private func shoot(to g: Ground, at goal: NSPoint) {
+        let s = NSScreen.screens.first { $0.frame.contains(goal) }
+        let top = (s?.visibleFrame ?? area).maxY
+        let floor = min(feet.y, goal.y, area.minY)
+        let swing = g == .home ? min(90, abs(goal.x - feet.x) * 0.25, max(0, min(feet.y, goal.y) - floor)) : 0
+        pet.away = true
+        state = .grapple(to: g, Grapple(start: feet, goal: goal, anchor: NSPoint(x: goal.x, y: top), dip: swing))
     }
 
     private func rest(_ g: Ground) {
+        rope.hide()
         state = .rest(g)
         pet.roam = nil
         pet.upsideDown = g == .ceiling
@@ -134,7 +154,7 @@ final class Roamer {
     // MARK: every frame
 
     func tick(dt: CGFloat) {
-        guard !pet.dragging else { return }
+        guard !pet.dragging else { rope.hide(); return }
         ticks += 1
         let look = ticks % 4 == 0
         // a session started working: he acts that out at home
@@ -167,20 +187,28 @@ final class Roamer {
             }
             onMove()
 
-        case .float(let to, let x):
+        case .grapple(let to, var g):
+            g.clock += Double(dt)
+            state = .grapple(to: to, g)
             pet.upsideDown = false
-            pet.roam = .float
-            guard calm() else { return }              // hangs in the air while a card is open
-            if wanted && to != .home { goHome(); return }
-            let goal = to == .home ? homeFeet : NSPoint(x: x, y: ceiling)
-            let d = NSPoint(x: goal.x - feet.x, y: goal.y - feet.y), far = hypot(d.x, d.y)
-            let speed = min(34 * pet.scale, 24 + far * 1.6)      // slows down as he arrives
-            let step = dt * speed
-            if far <= max(step, 0.8) {
-                feet = goal
+            feet = g.feet
+            switch g.stage {
+            case .aim:
+                pet.roam = .aim(g.anchor.x > feet.x + 30 ? 1 : g.anchor.x < feet.x - 30 ? -1 : 0)
+            case .done:
                 rest(to)
-            } else {
-                feet = NSPoint(x: feet.x + d.x / far * step, y: feet.y + d.y / far * step)
+                if to == .home { pet.land() }
+            case .shoot, .latch, .pull:
+                pet.roam = g.stage == .pull ? .zip : .aim(0)
+                let from = pet.muzzle.offset(window.frame.origin)
+                let tip = NSPoint(x: from.x + (g.anchor.x - from.x) * g.reach, y: from.y + (g.anchor.y - from.y) * g.reach)
+                // one panel big enough for the whole flight
+                let pts = [g.start, g.goal, g.anchor]
+                let lo = NSPoint(x: pts.map { $0.x }.min()!, y: pts.map { $0.y }.min()! - g.dip)
+                let hi = NSPoint(x: pts.map { $0.x }.max()!, y: pts.map { $0.y }.max()!)
+                let area = NSRect(x: lo.x, y: lo.y, width: hi.x - lo.x, height: hi.y - lo.y).insetBy(dx: -60, dy: -40).integral
+                rope.show(from: from, to: tip, slack: g.stage == .shoot ? 9 * (1 - g.reach) + 3 : 0,
+                          spark: g.stage == .latch, unit: max(1.5, pet.scale * 0.8), area: area, behind: window)
             }
             onMove()
 
@@ -266,17 +294,17 @@ final class Roamer {
 
     // MARK: trips
 
-    /// Off he goes: up with the balloon, or a jump down.
+    /// Off he goes: up on the hook, or a jump down.
     private func leave() {
         stops = .random(in: 2...4)
         pet.away = true
-        if Bool.random() { flyUp() } else { drop() }
+        if Bool.random() { goUp() } else { drop() }
     }
 
-    private func flyUp() {
+    private func goUp() {
         let a = area
         let x = feet.x + .random(in: -260...260)
-        state = .float(to: .ceiling, x: min(max(x, a.minX + half + 6), a.maxX - half - 6))
+        shoot(to: .ceiling, at: NSPoint(x: min(max(x, a.minX + half + 6), a.maxX - half - 6), y: ceiling))
     }
 
     private func wander(on g: Ground) {
@@ -295,7 +323,7 @@ final class Roamer {
         case .floor:
             let dice = Double.random(in: 0...1)
             if dice < 0.3 {
-                flyUp()
+                goUp()
             } else if dice < 0.7, let c = climbable().randomElement() {
                 state = .walk(to: c.side, on: .floor) { [weak self] in
                     self?.state = .climb(c.id, landing: c.landing, lastFrame: c.frame)
@@ -346,4 +374,8 @@ final class Roamer {
             return (w.id, f, s.0, visibleTop(w.id, at: further) ? further : s.1)
         }
     }
+}
+
+private extension NSPoint {
+    func offset(_ o: NSPoint) -> NSPoint { NSPoint(x: x + o.x, y: y + o.y) }
 }

@@ -1023,6 +1023,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.roamer.stroll()
             return true
         }
+        pet.onHook = { [weak self] in
+            guard let self, Prefs.roam else { return false }
+            self.roamer.hookNow()
+            return true
+        }
         minis.onOpen = { focus($0.event) }
         if !Prefs.hidden { petWindow.orderFrontRegardless() }
 
@@ -1153,7 +1158,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func toggleHidden() {
         Prefs.hidden.toggle()
-        if Prefs.hidden { petWindow.orderOut(nil); minis.hide(); speech.hide() }
+        if Prefs.hidden { roamer.settle(); petWindow.orderOut(nil); minis.hide(); speech.hide() }
         else { petWindow.orderFrontRegardless() }
         stack.layout(newest: nil)
     }

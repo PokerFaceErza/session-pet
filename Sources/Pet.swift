@@ -10,7 +10,7 @@ enum Arms { case down, up, half, waveUp, waveDown, leftUp, leftHalf }
 /// Things he can pull out and play with.
 enum Prop: Equatable {
     case none, laptop, barbellHigh, barbellLow, juice(CGFloat), headphones, coffee, pizza(Int), partyHat
-    case book(Int), binoculars, hammer(Bool), balloon(Int)
+    case book(Int), binoculars, hammer(Bool), hookGun
 }
 
 struct Pose {
@@ -23,6 +23,7 @@ struct Pose {
     var prop = Prop.none
     var outfit = Outfit.none
     var glasses = false          // round reading glasses
+    var hero = 0                 // 0 = off, 1… = mask on, cape in flutter frame n
 
     /// Acting out what a session is doing; `t` is any running clock in seconds.
     static func working(_ w: Work, _ t: Double) -> Pose {
@@ -86,6 +87,14 @@ enum Sprite {
         }
         let q = pose.squash
 
+        if pose.hero > 0 {                        // cape, behind everything
+            let cloth = rgb(0.16, 0.17, 0.36), fold = rgb(0.24, 0.26, 0.50)
+            let f = (pose.hero - 1) % 3
+            px(3, 7, 18, 8, cloth)
+            px(2 - f % 2, 11, 20 + f % 2, 6, cloth)
+            for (i, x) in stride(from: 1, to: 23, by: 4).enumerated() { px(x, 17, 3, 2 + (i + f) % 3, cloth) }
+            for x in [2, 21] { px(x, 10, 1, 7, fold) }
+        }
         // legs: four thin ones; walking lifts every other leg
         for (i, x) in [4, 8, 14, 18].enumerated() {
             let lifted = (pose.step == 1 && i % 2 == 0) || (pose.step == 2 && i % 2 == 1)
@@ -120,6 +129,11 @@ enum Sprite {
         }
         // eyes
         let lx = Int(pose.look.x), ly = Int(pose.look.y)
+        if pose.hero > 0 {                        // a mask with bright eyes, and the cape's collar
+            px(4, 5 + q, 16, 4, rgb(0.16, 0.17, 0.36))
+            px(4, 10 + q, 16, 1, rgb(0.24, 0.26, 0.50)); px(11, 10 + q, 2, 2, rgb(0.90, 0.68, 0.20))
+        }
+        let dark = pose.hero > 0 ? gray(1) : Sprite.dark
         for ex in [6, 16] {
             let x = ex + lx, y = 6 + q
             switch pose.eyes {
@@ -255,15 +269,9 @@ enum Sprite {
             px(4 + d, 5, 7, 5, dark); px(13 + d, 5, 7, 5, dark); px(11 + d, 6, 2, 2, rim)
             px(5 + d, 6, 5, 3, glass); px(14 + d, 6, 5, 3, glass)
             px(6 + d, 6, 1, 1, gray(1)); px(15 + d, 6, 1, 1, gray(1))
-        case .balloon(let sway):                // a string in his raised hand
-            let red = rgb(0.90, 0.22, 0.27), deep = rgb(0.72, 0.14, 0.20)
-            for i in 0..<5 { px(21 + (i == 2 ? sway : 0), i - 4, 1, 1, gray(0.85)) }
-            let x = 17 + sway
-            px(x + 2, -15, 5, 1, red); px(x + 1, -14, 7, 1, red)
-            px(x, -13, 9, 5, red)
-            px(x + 1, -8, 7, 1, red); px(x + 2, -7, 5, 1, deep); px(x + 3, -6, 3, 1, deep)
-            px(x + 4, -5, 1, 1, deep)
-            px(x + 2, -13, 1, 2, rgb(1.0, 0.72, 0.74)); px(x + 3, -14, 2, 1, rgb(1.0, 0.72, 0.74))
+        case .hookGun:                          // held up in his right hand
+            px(20, 0, 4, 2, gray(0.22)); px(21, -4, 2, 4, gray(0.32))
+            px(20, -2, 4, 1, rgb(0.90, 0.68, 0.20)); px(21, -5, 2, 1, gray(0.62))
         case .hammer(let up):                   // hard hat on, hammering away
             let yellow = rgb(1.0, 0.79, 0.22), shade = rgb(0.88, 0.62, 0.12)
             px(7, 0, 10, 1, yellow); px(5, 1, 14, 3, yellow); px(3, 4, 18, 1, shade)
@@ -364,15 +372,15 @@ struct Particle {
 final class PetView: NSView {
     enum Action {
         case none, look, wave, hop, walk, think, dance, sparkle, love, party, stretch, sing
-        case laptop, lift, juice, music, coffee, pizza, nap, dizzy
+        case laptop, lift, juice, music, coffee, pizza, nap, dizzy, hook
     }
 
     /// What the walker (Roamer) is doing with him.
-    enum Move: Equatable { case walk(Int), climb, fall, float }
+    enum Move: Equatable { case walk(Int), climb, fall, aim(Int), zip }
 
     /// Everything he can be asked to do from the menu, in menu order.
     static let tricks: [(String, Action)] = [
-        ("Bilgisayarda kod yaz", .laptop), ("Ağırlık kaldır", .lift), ("Meyve suyu iç", .juice),
+        ("Kanca at", .hook), ("Bilgisayarda kod yaz", .laptop), ("Ağırlık kaldır", .lift), ("Meyve suyu iç", .juice),
         ("Kulaklıkla müzik dinle", .music), ("Kahve iç", .coffee), ("Pizza ye", .pizza),
         ("Dans et", .dance), ("Şarkı söyle", .sing), ("Parti yap", .party), ("El salla", .wave),
         ("Düşün", .think), ("Parılda", .sparkle), ("Sevgi göster", .love), ("Etrafına bak", .look),
@@ -405,6 +413,7 @@ final class PetView: NSView {
     var onClick: (() -> Void)?
     var onMenu: (() -> Void)?
     var onStroll: (() -> Bool)?
+    var onHook: (() -> Bool)?
     var onMoved: ((Bool) -> Void)?
 
     private(set) var hovering = false
@@ -446,6 +455,11 @@ final class PetView: NSView {
     var spriteRect: NSRect {
         NSRect(x: (bounds.width - spriteSize.width) / 2 + walkX, y: PetView.footInset,
                width: spriteSize.width, height: spriteSize.height - 4 * scale)
+    }
+
+    /// Where the rope leaves the hook gun, in window coordinates.
+    var muzzle: NSPoint {
+        NSPoint(x: spriteRect.minX + 22 * scale, y: spriteRect.minY + CGFloat(Sprite.rows + 5) * scale)
     }
 
     static func windowSize(scale: CGFloat) -> NSSize {
@@ -517,6 +531,11 @@ final class PetView: NSView {
     func perform(_ a: Action) {
         lastActivity = Date()
         if a == .walk, onStroll?() == true { sleeping = false; return }
+        if a == .hook {
+            sleeping = false
+            if onHook?() != true { start(.hop, 0.8) }      // roaming is switched off
+            return
+        }
         if a == .nap { action = .none; sleeping = true; return }
         sleeping = false
         start(a, length(of: a))
@@ -526,7 +545,7 @@ final class PetView: NSView {
     /// Menu → "Rastgele numara".
     func trick() {
         if sleeping { wake(); return }
-        let picks = PetView.tricks.map { $0.1 }.filter { $0 != .nap && $0 != .look && $0 != .walk }
+        let picks = PetView.tricks.map { $0.1 }.filter { ![.nap, .look, .walk, .hook].contains($0) }
         perform(picks.randomElement()!)
     }
 
@@ -574,7 +593,7 @@ final class PetView: NSView {
         case .coffee: return 6
         case .pizza: return 5
         case .dizzy: return 2.4
-        case .nap, .none: return 0
+        case .nap, .none, .hook: return 0
         }
     }
 
@@ -811,7 +830,7 @@ final class PetView: NSView {
             p.arms = .waveDown
             p.eyes = .happy
             p.blush = t > actionLength - 1
-        case .nap:
+        case .nap, .hook:
             break
         case .stretch:
             p.arms = .up
@@ -834,12 +853,19 @@ final class PetView: NSView {
                 p.arms = Int(phase * 5) % 2 == 0 ? .leftUp : .waveUp
                 p.step = Int(phase * 5) % 2 + 1
                 p.look = CGPoint(x: 0, y: -1)
-            case .float:
+            case .aim(let dir):
                 p = Pose()
                 p.arms = .waveUp
-                p.eyes = .happy
-                p.step = Int(phase * 1.6) % 2 + 1
-                p.prop = .balloon([0, 1, 0, -1][Int(phase * 1.2) % 4])
+                p.look = CGPoint(x: dir, y: -1)
+                p.hero = Int(phase * 3) % 2 + 1
+                p.prop = .hookGun
+            case .zip:
+                p = Pose()
+                p.arms = .waveUp
+                p.look = CGPoint(x: 0, y: -1)
+                p.step = Int(phase * 6) % 2 + 1
+                p.hero = Int(phase * 12) % 3 + 1
+                p.prop = .hookGun
             case .fall:
                 p = Pose()
                 p.eyes = .wide; p.arms = .up
@@ -972,7 +998,7 @@ final class PoseGallery: NSView {
             ("yaz", pose { $0.outfit = .shades }, []),
             ("gece", pose { $0.outfit = .pajama; $0.eyes = .sleep }, []),
             ("oturum rengi", Pose.working(.typing, 0), []),
-            ("balonla", pose { $0.prop = .balloon(0); $0.arms = .waveUp; $0.eyes = .happy }, []),
+            ("kancayla", pose { $0.prop = .hookGun; $0.arms = .waveUp; $0.hero = 2; $0.look = CGPoint(x: 0, y: -1) }, []),
             ("baş aşağı", pose { $0.step = 1; $0.look = CGPoint(x: 1, y: 0) }, []),
         ]
         super.init(frame: NSRect(x: 0, y: 0, width: 9 * 140 + 20, height: 3 * 170))
@@ -1002,6 +1028,7 @@ final class PoseGallery: NSView {
                 let turn = NSAffineTransform(); turn.translateX(by: 0, yBy: 146); turn.scaleX(by: 1, yBy: -1); turn.concat()
             }
             Sprite.draw(pose, at: NSPoint(x: 10, y: 34), scale: scale, ramp: label == "oturum rengi" ? Ramp.all[2] : nil)
+            if label == "kancayla" { RopeView.paint(from: NSPoint(x: 98, y: 134), to: NSPoint(x: 104, y: 172), slack: 0, spark: true, unit: 3) }
             if label == "hata!" { PetView.stars(around: NSPoint(x: 58, y: 104), t: 0.3, scale: scale) }
             for p in parts { p.draw(scale: scale) }
             NSGraphicsContext.restoreGraphicsState()
