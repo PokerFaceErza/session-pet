@@ -238,7 +238,8 @@ final class BubbleView: NSView {
     let text: NSAttributedString
     private let theme = Theme.current
     static let tail: CGFloat = 8
-    var tailX: CGFloat = 0 { didSet { needsDisplay = true } }
+    var tailX: CGFloat = 0 { didSet { if tailX != oldValue { needsDisplay = true } } }
+    var below = false { didSet { if below != oldValue { needsDisplay = true } } }   // hangs under him, tail on top
 
     init(_ s: String) {
         let style = NSMutableParagraphStyle(); style.alignment = .center
@@ -252,13 +253,14 @@ final class BubbleView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
-        let body = NSRect(x: 1, y: BubbleView.tail, width: bounds.width - 2, height: bounds.height - BubbleView.tail - 1)
+        let body = NSRect(x: 1, y: below ? 1 : BubbleView.tail, width: bounds.width - 2, height: bounds.height - BubbleView.tail - 1)
         let p = NSBezierPath(roundedRect: body, xRadius: 9, yRadius: 9)
         let t = NSBezierPath()
         let x = min(max(tailX, 18), bounds.width - 18)
-        t.move(to: NSPoint(x: x - 7, y: body.minY + 1))
-        t.line(to: NSPoint(x: x, y: 1))
-        t.line(to: NSPoint(x: x + 7, y: body.minY + 1))
+        let root = below ? body.maxY - 1 : body.minY + 1
+        t.move(to: NSPoint(x: x - 7, y: root))
+        t.line(to: NSPoint(x: x, y: below ? bounds.height - 1 : 1))
+        t.line(to: NSPoint(x: x + 7, y: root))
         t.close()
         p.append(t)
         theme.bg.setFill(); p.fill()
@@ -295,7 +297,8 @@ final class Speech {
         let vf = screen?.visibleFrame ?? pet
         let s = v.frame.size
         let x = min(max(pet.midX - s.width / 2, vf.minX + 4), vf.maxX - s.width - 4)
-        let y = min(pet.maxY + 14, vf.maxY - s.height)
+        v.below = pet.maxY + 14 + s.height > vf.maxY
+        let y = v.below ? pet.minY - 12 - s.height : pet.maxY + 14
         p.setFrameOrigin(NSPoint(x: x, y: y))
         v.tailX = pet.midX - x
     }

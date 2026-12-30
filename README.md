@@ -29,7 +29,7 @@ If you run several Claude sessions at once, you no longer have to keep checking 
 - **Night and day themes.**
 - **Does what Claude is doing.** While a session works, the pet acts it out: glasses and a book when Claude reads files, a laptop when it runs a command, a hard hat and hammer when it writes code, binoculars when it searches the web, a thought bubble when it thinks. If a step fails, its eyes turn to ✕ and it sees stars.
 - **One mini pet per session.** When two or more sessions run at once, a little one lines up for each, in the same colours its project has in [claude-statusline](https://github.com/PokerFaceErza/claude-statusline). Hover for the name, click to jump there.
-- **Walks around.** It strolls along the bottom of the screen, climbs up the side of windows and sits on their top edge. Move the window and it rides along; close it and it drops down.
+- **Goes for trips.** It lives wherever you put it down. Now and then it strolls along the bottom of the screen, climbs windows and walks along their top edge, or floats up on a balloon and walks upside down under the menu bar. Then the balloon takes it home. If a window it sits on moves, it rides along; if it closes, it drops down.
 - **Seasonal outfits.** Santa hat in December, party hat at New Year, sunglasses on summer days, pajamas after midnight. Or pick one from the **Kıyafet** (outfit) menu.
 - **Talks.** Click it and it says something, and it greets you once a day.
 - **Break reminders.** After 50 minutes at the computer without a pause it suggests some water or a stretch (25, 90 or off in the menu).

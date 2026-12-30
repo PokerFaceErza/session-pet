@@ -10,7 +10,7 @@ enum Arms { case down, up, half, waveUp, waveDown, leftUp, leftHalf }
 /// Things he can pull out and play with.
 enum Prop: Equatable {
     case none, laptop, barbellHigh, barbellLow, juice(CGFloat), headphones, coffee, pizza(Int), partyHat
-    case book(Int), binoculars, hammer(Bool)
+    case book(Int), binoculars, hammer(Bool), balloon(Int)
 }
 
 struct Pose {
@@ -255,6 +255,15 @@ enum Sprite {
             px(4 + d, 5, 7, 5, dark); px(13 + d, 5, 7, 5, dark); px(11 + d, 6, 2, 2, rim)
             px(5 + d, 6, 5, 3, glass); px(14 + d, 6, 5, 3, glass)
             px(6 + d, 6, 1, 1, gray(1)); px(15 + d, 6, 1, 1, gray(1))
+        case .balloon(let sway):                // a string in his raised hand
+            let red = rgb(0.90, 0.22, 0.27), deep = rgb(0.72, 0.14, 0.20)
+            for i in 0..<5 { px(21 + (i == 2 ? sway : 0), i - 4, 1, 1, gray(0.85)) }
+            let x = 17 + sway
+            px(x + 2, -15, 5, 1, red); px(x + 1, -14, 7, 1, red)
+            px(x, -13, 9, 5, red)
+            px(x + 1, -8, 7, 1, red); px(x + 2, -7, 5, 1, deep); px(x + 3, -6, 3, 1, deep)
+            px(x + 4, -5, 1, 1, deep)
+            px(x + 2, -13, 1, 2, rgb(1.0, 0.72, 0.74)); px(x + 3, -14, 2, 1, rgb(1.0, 0.72, 0.74))
         case .hammer(let up):                   // hard hat on, hammering away
             let yellow = rgb(1.0, 0.79, 0.22), shade = rgb(0.88, 0.62, 0.12)
             px(7, 0, 10, 1, yellow); px(5, 1, 14, 3, yellow); px(3, 4, 18, 1, shade)
@@ -359,7 +368,7 @@ final class PetView: NSView {
     }
 
     /// What the walker (Roamer) is doing with him.
-    enum Move: Equatable { case walk(Int), climb, fall }
+    enum Move: Equatable { case walk(Int), climb, fall, float }
 
     /// Everything he can be asked to do from the menu, in menu order.
     static let tricks: [(String, Action)] = [
@@ -374,6 +383,10 @@ final class PetView: NSView {
     var waiting = false
     var outfit = Outfit.none
     var roam: Move?
+    /// Hanging from the top of the screen.
+    var upsideDown = false
+    /// Out on a trip: he only naps at home.
+    var away = false
     /// What a running session is doing; he acts it out until it ends.
     var work: Work? {
         didSet {
@@ -572,7 +585,7 @@ final class PetView: NSView {
                                        (.love, 0.6), (.sing, 0.8), (.stretch, 0.5),
                                        (.laptop, 1.2), (.lift, 0.7), (.juice, 0.7), (.music, 0.9),
                                        (.coffee, 0.7), (.pizza, 0.6)]
-        let table = Prefs.autoTricks ? calm + fun : calm
+        let table = upsideDown ? [(.look, 3), (.wave, 1)] : Prefs.autoTricks ? calm + fun : calm
         var r = Double.random(in: 0..<table.reduce(0) { $0 + $1.1 })
         for (a, w) in table {
             r -= w
@@ -641,7 +654,7 @@ final class PetView: NSView {
 
         // dozing off when nothing happens for a while
         if !sleeping && !waiting && !dragging && action == .none
-            && roam == nil && now.timeIntervalSince(lastActivity) > PetView.sleepAfter {
+            && roam == nil && !away && now.timeIntervalSince(lastActivity) > PetView.sleepAfter {
             sleeping = true
         }
         if sleeping && now.timeIntervalSince(lastZ) > 1.3 {
@@ -821,6 +834,12 @@ final class PetView: NSView {
                 p.arms = Int(phase * 5) % 2 == 0 ? .leftUp : .waveUp
                 p.step = Int(phase * 5) % 2 + 1
                 p.look = CGPoint(x: 0, y: -1)
+            case .float:
+                p = Pose()
+                p.arms = .waveUp
+                p.eyes = .happy
+                p.step = Int(phase * 1.6) % 2 + 1
+                p.prop = .balloon([0, 1, 0, -1][Int(phase * 1.2) % 4])
             case .fall:
                 p = Pose()
                 p.eyes = .wide; p.arms = .up
@@ -841,6 +860,7 @@ final class PetView: NSView {
             p.look = .zero
         }
         p.outfit = outfit
+        if upsideDown { p.look.y = -p.look.y }
         return p
     }
 
@@ -852,13 +872,21 @@ final class PetView: NSView {
         let origin = NSPoint(x: r.minX, y: r.minY + hop)
 
         // shadow (none in mid-air)
-        if roam == nil || { if case .walk = roam { return true }; return false }() {
+        if upsideDown { } else if roam == nil || { if case .walk = roam { return true }; return false }() {
         let sw = r.width * (0.8 - min(0.4, hop / (40 * s)))
         NSColor(white: 0, alpha: 0.22).setFill()
         NSBezierPath(ovalIn: NSRect(x: r.midX - sw / 2, y: r.minY - 5, width: sw, height: 5)).fill()
         }
 
+        NSGraphicsContext.saveGraphicsState()
+        if upsideDown {                              // turn him over around his middle
+            let turn = NSAffineTransform()
+            turn.translateX(by: 0, yBy: 2 * r.midY)
+            turn.scaleX(by: 1, yBy: -1)
+            turn.concat()
+        }
         Sprite.draw(currentPose(at: now), at: origin, scale: s)
+        NSGraphicsContext.restoreGraphicsState()
         if action == .dizzy { PetView.stars(around: NSPoint(x: r.midX, y: r.maxY + 1.5 * s), t: phase, scale: s) }
         if action == .none && roam == nil && !waiting && !sleeping && work == .thinking {
             PetView.thought(at: NSPoint(x: r.midX + r.width * 0.30, y: r.maxY + 5), t: phase)
@@ -944,8 +972,10 @@ final class PoseGallery: NSView {
             ("yaz", pose { $0.outfit = .shades }, []),
             ("gece", pose { $0.outfit = .pajama; $0.eyes = .sleep }, []),
             ("oturum rengi", Pose.working(.typing, 0), []),
+            ("balonla", pose { $0.prop = .balloon(0); $0.arms = .waveUp; $0.eyes = .happy }, []),
+            ("baş aşağı", pose { $0.step = 1; $0.look = CGPoint(x: 1, y: 0) }, []),
         ]
-        super.init(frame: NSRect(x: 0, y: 0, width: 8 * 140 + 20, height: 3 * 170))
+        super.init(frame: NSRect(x: 0, y: 0, width: 9 * 140 + 20, height: 3 * 170))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -964,10 +994,13 @@ final class PoseGallery: NSView {
         NSColor(srgbRed: 0.10, green: 0.10, blue: 0.11, alpha: 1).setFill()
         bounds.fill()
         for (i, (label, pose, parts)) in items.enumerated() {
-            let ox = 20 + CGFloat(i % 8) * 140
-            let oy = CGFloat(2 - i / 8) * 170
+            let ox = 20 + CGFloat(i % 9) * 140
+            let oy = CGFloat(2 - i / 9) * 170
             NSGraphicsContext.saveGraphicsState()
             let tr = NSAffineTransform(); tr.translateX(by: ox, yBy: oy); tr.concat()
+            if label == "baş aşağı" {
+                let turn = NSAffineTransform(); turn.translateX(by: 0, yBy: 146); turn.scaleX(by: 1, yBy: -1); turn.concat()
+            }
             Sprite.draw(pose, at: NSPoint(x: 10, y: 34), scale: scale, ramp: label == "oturum rengi" ? Ramp.all[2] : nil)
             if label == "hata!" { PetView.stars(around: NSPoint(x: 58, y: 104), t: 0.3, scale: scale) }
             for p in parts { p.draw(scale: scale) }

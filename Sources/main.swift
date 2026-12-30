@@ -101,14 +101,15 @@ enum Prefs {
         get { d.object(forKey: "autoTricks") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoTricks") }
     }
+    /// Where he lives: the spot he was last put down (window origin).
     static var origin: NSPoint? {
         get {
-            guard let a = d.array(forKey: "origin") as? [Double], a.count == 2 else { return nil }
+            guard let a = d.array(forKey: "home") as? [Double], a.count == 2 else { return nil }
             return NSPoint(x: a[0], y: a[1])
         }
         set {
-            if let p = newValue { d.set([Double(p.x), Double(p.y)], forKey: "origin") }
-            else { d.removeObject(forKey: "origin") }
+            if let p = newValue { d.set([Double(p.x), Double(p.y)], forKey: "home") }
+            else { d.removeObject(forKey: "home") }
         }
     }
 }
@@ -559,8 +560,14 @@ final class CardView: NSView {
     }
 }
 
+/// macOS normally keeps windows below the menu bar. His window has empty space above
+/// him, so with that rule he could never reach the top of the screen.
+final class FreePanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
 func makePanel(_ rect: NSRect, shadow: Bool) -> NSPanel {
-    let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+    let p = FreePanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                     backing: .buffered, defer: false)
     p.isOpaque = false
     p.backgroundColor = .clear
@@ -670,7 +677,9 @@ final class CardStack {
         let screen = NSScreen.screens.first { $0.frame.intersects(a) } ?? NSScreen.main ?? NSScreen.screens[0]
         let vf = screen.visibleFrame
         let toLeft = a.midX > vf.midX
-        var y = max(a.minY, vf.minY + 8)
+        // near the top of the screen the whole pile starts lower, so nothing is cut off
+        let pile = cards.reduce(0) { $0 + $1.size.height + 8 }
+        var y = max(min(a.minY, vf.maxY - 6 - pile), vf.minY + 8)
         var overflow: [Card] = []
         for card in cards.reversed() {               // newest sits next to the pet
             let s = card.size
@@ -938,7 +947,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func setRoam(_ on: Bool) {
         Prefs.roam = on
-        if on { roamer.drop() } else { roamer.hold() }
+        if !on { roamer.settle() }
     }
 
     // MARK: permission requests
@@ -996,19 +1005,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.petMoved()
             if done {
                 Prefs.origin = self.petWindow.frame.origin
-                if Prefs.roam { self.roamer.drop() }
+                self.roamer.settle()              // this is home now
             }
         }
         roamer = Roamer(window: petWindow, pet: pet)
-        roamer.mayWander = { [weak self] in
+        roamer.calm = { [weak self] in
             guard let self else { return false }
-            return self.pet.idle && self.stack.cards.isEmpty && !self.speech.visible
+            return !self.pet.hovering && !self.pet.waiting && self.stack.cards.isEmpty && !self.speech.visible
+        }
+        roamer.home = { [weak self] in
+            guard let self else { return .zero }
+            return self.startOrigin(self.petWindow.frame.size)
         }
         roamer.onMove = { [weak self] in self?.petMoved() }
-        roamer.onRest = { [weak self] in
-            guard let self else { return }
-            Prefs.origin = self.petWindow.frame.origin
-        }
         pet.onStroll = { [weak self] in
             guard let self, Prefs.roam else { return false }
             self.roamer.stroll()
@@ -1060,7 +1069,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !self.onScreen(self.petWindow.frame) {
                 self.petWindow.setFrameOrigin(self.defaultOrigin(self.petWindow.frame.size))
             }
-            if Prefs.roam { self.roamer.drop() }
+            self.roamer.settle()
             self.stack.layout(newest: nil)
         }
     }
@@ -1076,12 +1085,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applyScale(_ s: CGFloat) {
         Prefs.petScale = s
-        let old = petWindow.frame
+        let old = petWindow.frame.size, home = startOrigin(old)
         let size = PetView.windowSize(scale: s)
-        petWindow.setFrame(NSRect(x: old.midX - size.width / 2, y: old.minY, width: size.width, height: size.height),
-                           display: true)
+        Prefs.origin = NSPoint(x: home.x + (old.width - size.width) / 2, y: home.y)
+        petWindow.setFrame(NSRect(origin: Prefs.origin!, size: size), display: true)
         pet.scale = s
-        Prefs.origin = petWindow.frame.origin
+        roamer.settle()
         stack.layout(newest: nil)
     }
 
@@ -1324,8 +1333,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(ActionItem("Konumu sıfırla") { [weak self] in
             guard let self else { return }
             Prefs.origin = nil
-            self.petWindow.setFrameOrigin(self.defaultOrigin(self.petWindow.frame.size))
-            if Prefs.roam { self.roamer.drop() }
+            self.roamer.settle()
             self.stack.layout(newest: nil)
         })
         m.addItem(ActionItem("Girişte otomatik başlat", checked: loginEnabled) { [weak self] in

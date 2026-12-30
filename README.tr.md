@@ -29,7 +29,7 @@ Aynı anda birden fazla Claude oturumu çalıştırıyorsan, hangisinin bittiği
 - **Gece ve gündüz modu.**
 - **Claude ne yapıyorsa onu yapar.** Bir oturum çalışırken pet onu canlandırır: Claude dosya okurken gözlük takıp kitap okur, komut çalıştırırken laptopta yazar, kod yazarken baret takıp çekiç sallar, internette ararken dürbünle bakar, düşünürken düşünce balonu çıkar. Bir adım hata verirse gözleri ✕ olur ve yıldızlar görür.
 - **Her oturuma bir mini pet.** Aynı anda iki ya da daha fazla oturum çalışınca her biri için küçük bir pet dizilir. Renkleri, projenin [claude-statusline](https://github.com/PokerFaceErza/claude-statusline)'daki rengiyle aynıdır. Üzerine gelince adını görürsün, tıklayınca o oturuma gidersin.
-- **Gezer.** Ekranın altında yürür, pencerelerin yanından tırmanıp üst kenarına oturur. Pencereyi taşırsan onunla gider, kapatırsan aşağı düşer.
+- **Gezmeye çıkar.** Nereye bırakırsan orası onun evidir. Arada bir ekranın altında yürür, pencerelere tırmanıp üst kenarında gezer ya da balonla yukarı uçup menü çubuğunun altında baş aşağı yürür. Sonra balonuyla evine döner. Üstünde durduğu pencereyi taşırsan onunla gider, kapatırsan aşağı düşer.
 - **Mevsimlik kıyafetler.** Aralıkta Noel Baba şapkası, yılbaşında parti şapkası, yaz günlerinde güneş gözlüğü, gece yarısından sonra pijama. İstersen **Kıyafet** menüsünden kendin seçersin.
 - **Konuşur.** Tıklayınca bir şey söyler, günde bir kez de selam verir.
 - **Mola hatırlatır.** 50 dakika aralıksız bilgisayar başında kalırsan su içmeni ya da gerinmeni önerir (menüden 25, 90 ya da kapalı).

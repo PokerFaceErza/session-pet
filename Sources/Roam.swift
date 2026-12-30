@@ -1,5 +1,7 @@
-// Getting around: he walks along the bottom of the screen, climbs up the side of
-// open windows, sits on their top edge, and falls (softly) when a window goes away.
+// Getting around. He lives where he was put down (his home) and goes for a trip now
+// and then: along the bottom of the screen, up the side of open windows and along
+// their top edge, or by balloon to the top of the screen, where he walks upside
+// down under the menu bar. After a few stops the balloon takes him home again.
 //
 // Window positions come from the public window list. That needs no permission;
 // window titles and contents are never read.
@@ -7,23 +9,26 @@
 import AppKit
 
 final class Roamer {
-    private enum Ground: Equatable { case floor, window(CGWindowID) }
+    private enum Ground: Equatable { case home, floor, ceiling, window(CGWindowID) }
     private enum State {
         case rest(Ground)
         case walk(to: CGFloat, on: Ground, then: (() -> Void)?)
         case climb(CGWindowID, landing: CGFloat, lastFrame: NSRect)
+        case float(to: Ground, x: CGFloat)
         case fall
     }
     private struct Win { let id: CGWindowID; let frame: NSRect }
 
     private unowned let window: NSPanel
     private unowned let pet: PetView
-    /// False while there are cards, a hover, work to act out… he stays put then.
-    var mayWander: () -> Bool = { true }
+    /// False while someone needs him to hold still: cards, a hover, a speech bubble…
+    var calm: () -> Bool = { true }
+    /// The window origin of his home spot.
+    var home: () -> NSPoint = { .zero }
     var onMove: () -> Void = {}
-    var onRest: () -> Void = {}
 
-    private var state = State.fall
+    private var state = State.rest(.home)
+    private var stops = 0                 // how many more stops before heading home
     private var vy: CGFloat = 0
     private var ticks = 0
     private var nextTrip = Date().addingTimeInterval(12)
@@ -46,6 +51,12 @@ final class Roamer {
     }
     private var half: CGFloat { pet.spriteSize.width / 2 }
     private var tall: CGFloat { pet.spriteSize.height + 8 }
+    private var homeFeet: NSPoint {
+        let o = home()
+        return NSPoint(x: o.x + window.frame.width / 2, y: o.y + PetView.footInset)
+    }
+    /// Hanging from the menu bar: his feet touch it, the rest of him is below.
+    private var ceiling: CGFloat { area.maxY - pet.spriteRect.height }
 
     private var area: NSRect {
         let p = feet
@@ -82,29 +93,42 @@ final class Roamer {
 
     // MARK: control
 
-    /// Dropped by hand, or just switched on: come down to whatever is underneath.
-    func drop() {
-        if pet.sleeping { pet.wake() }
+    /// Let go: come down to whatever is underneath.
+    private func drop() {
+        pet.upsideDown = false
         wins = scan()
         vy = 0
         state = .fall
         pet.roam = .fall
     }
 
-    func hold() { pet.roam = nil; state = .rest(.floor); perchFrame = nil }
+    /// Back at his spot right away: put down by hand, resized, or roaming switched off.
+    func settle() {
+        window.setFrameOrigin(home())
+        rest(.home)
+        onMove()
+    }
 
     /// Menu → "Biraz gezin".
     func stroll() {
-        if case .rest(let g) = state { wins = scan(); wander(on: g, climbOK: true) }
+        guard case .rest(let g) = state else { return }
+        if g == .home { leave() } else { wander(on: g) }
+    }
+
+    func goHome() {
+        stops = 0
+        if case .rest(.home) = state { return }
+        state = .float(to: .home, x: homeFeet.x)
     }
 
     private func rest(_ g: Ground) {
         state = .rest(g)
         pet.roam = nil
+        pet.upsideDown = g == .ceiling
+        pet.away = g != .home
         vy = 0
-        nextTrip = Date().addingTimeInterval(Roamer.eager ? 1 : .random(in: 14...40))
+        nextTrip = Date().addingTimeInterval(Roamer.eager ? 1 : g == .home ? .random(in: 25...60) : .random(in: 3...8))
         if case .window(let id) = g { perchFrame = wins.first { $0.id == id }?.frame } else { perchFrame = nil }
-        onRest()
     }
 
     // MARK: every frame
@@ -113,18 +137,25 @@ final class Roamer {
         guard !pet.dragging else { return }
         ticks += 1
         let look = ticks % 4 == 0
+        // a session started working: he acts that out at home
+        let wanted = pet.work != nil
         switch state {
         case .rest(let g):
             if look { keepFooting(g) }
-            if case .rest = state, Date() > nextTrip {
-                if mayWander() { wins = scan(); wander(on: g, climbOK: true) }
-                else { nextTrip = Date().addingTimeInterval(4) }
+            guard case .rest = state else { return }
+            if g != .home && wanted && calm() { goHome(); return }
+            guard Date() > nextTrip else { return }
+            if calm() && pet.idle {
+                if g == .home { leave() } else if stops > 0 { wander(on: g) } else { goHome() }
+            } else {
+                nextTrip = Date().addingTimeInterval(3)
             }
 
         case .walk(let x, let g, let then):
             if look { keepFooting(g) }
             guard case .walk = state else { return }
-            if !mayWander() { rest(g); return }
+            if !calm() { rest(g); return }
+            if wanted { goHome(); return }
             let d = x - feet.x
             let step = dt * 13 * pet.scale
             pet.roam = .walk(d > 0 ? 1 : -1)
@@ -133,6 +164,23 @@ final class Roamer {
                 if let then { then() } else { rest(g) }
             } else {
                 feet = NSPoint(x: feet.x + (d > 0 ? step : -step), y: feet.y)
+            }
+            onMove()
+
+        case .float(let to, let x):
+            pet.upsideDown = false
+            pet.roam = .float
+            guard calm() else { return }              // hangs in the air while a card is open
+            if wanted && to != .home { goHome(); return }
+            let goal = to == .home ? homeFeet : NSPoint(x: x, y: ceiling)
+            let d = NSPoint(x: goal.x - feet.x, y: goal.y - feet.y), far = hypot(d.x, d.y)
+            let speed = min(34 * pet.scale, 24 + far * 1.6)      // slows down as he arrives
+            let step = dt * speed
+            if far <= max(step, 0.8) {
+                feet = goal
+                rest(to)
+            } else {
+                feet = NSPoint(x: feet.x + d.x / far * step, y: feet.y + d.y / far * step)
             }
             onMove()
 
@@ -191,6 +239,10 @@ final class Roamer {
     /// Ride along when the window under him moves; fall when it goes away.
     private func keepFooting(_ g: Ground) {
         switch g {
+        case .home:
+            break
+        case .ceiling:
+            if abs(feet.y - ceiling) > 0.5 { feet = NSPoint(x: feet.x, y: ceiling); onMove() }
         case .floor:
             let floor = area.minY
             if feet.y > floor + 3 { drop() }
@@ -214,11 +266,37 @@ final class Roamer {
 
     // MARK: trips
 
-    private func wander(on g: Ground, climbOK: Bool) {
+    /// Off he goes: up with the balloon, or a jump down.
+    private func leave() {
+        stops = .random(in: 2...4)
+        pet.away = true
+        if Bool.random() { flyUp() } else { drop() }
+    }
+
+    private func flyUp() {
+        let a = area
+        let x = feet.x + .random(in: -260...260)
+        state = .float(to: .ceiling, x: min(max(x, a.minX + half + 6), a.maxX - half - 6))
+    }
+
+    private func wander(on g: Ground) {
+        stops -= 1
+        wins = scan()
         let a = area
         switch g {
+        case .home:
+            leave()
+        case .ceiling:
+            if Double.random(in: 0...1) < 0.3 {
+                drop()                                    // lets go
+            } else {
+                state = .walk(to: strollTarget(a.minX + half + 6, a.maxX - half - 6), on: .ceiling, then: nil)
+            }
         case .floor:
-            if climbOK, Double.random(in: 0...1) < 0.6, let c = climbable().randomElement() {
+            let dice = Double.random(in: 0...1)
+            if dice < 0.3 {
+                flyUp()
+            } else if dice < 0.7, let c = climbable().randomElement() {
                 state = .walk(to: c.side, on: .floor) { [weak self] in
                     self?.state = .climb(c.id, landing: c.landing, lastFrame: c.frame)
                 }
